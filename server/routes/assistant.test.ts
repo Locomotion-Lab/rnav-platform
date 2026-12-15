@@ -41,6 +41,27 @@ test("assistant data follows member permissions and omits private asset fields",
       assert.equal(capabilities.writeToolsEnabled, false);
       assert.equal((await call("equipment", role, "POST")).status, 404);
     }
+
+    const base = `http://127.0.0.1:${address.port}`;
+    const noOriginChat = await fetch(`${base}/api/v1/assistant/chat`, {
+      method: "POST",
+      headers: { "x-fixture-role": "member", "content-type": "application/json" },
+      body: JSON.stringify({ message: "设备在哪" }),
+    });
+    assert.equal(noOriginChat.status, 403);
+
+    const chatRes = await fetch(`${base}/api/v1/assistant/chat`, {
+      method: "POST",
+      headers: { "x-fixture-role": "member", origin: base, "content-type": "application/json" },
+      body: JSON.stringify({ message: "设备 E1" }),
+    });
+    assert.equal(chatRes.status, 200);
+    const chatPayload = await chatRes.json() as { mode: string; sources: Array<{ kind: string }> };
+    assert.equal(chatPayload.mode, "retrieval-only");
+    assert.equal(chatPayload.sources.some((s) => s.kind === "equipment"), true);
+
+    const yuqueRes = await call("yuque/search?q=camera", "member");
+    assert.equal(yuqueRes.status, 200);
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }

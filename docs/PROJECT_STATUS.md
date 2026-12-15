@@ -14,9 +14,9 @@ RNAV 目前采用腾讯云单节点、双域名、前后端独立运行的架构
 - 控制台管理官网内容、研究方向、成员账号、设备、媒体和发布快照。
 - 论文库、论文同步、采购业务、Monitor 业务已从活动产品中移除。
 - 历史数据库表、历史论文数据、历史 COS 对象和迁移文件暂时保留，等待独立归档方案。
-- 小砺智能体尚未实现完整问答和工具调用。已有设备只读接口，可作为后续接入基础。
+- 小砺第一版已在开发分支实现只读多源检索问答（语雀 `liesmars-motion.yuque.com` 只读知识库 + 设备与平台台账 + 成员公开资料 + Vertex AI 接入与检索摘要降级），待配置 Vertex AI JSON 凭证后一并上线。
 
-当前开发分支是 `codex/direction-facilities`。生产环境仍运行论文模块下线版本 `5f0540d`，因此本分支中的研究方向关联、设备公开筛选、设备文档链接、申请记录、借还闭环、维修履历和审计查询改动尚未上线。
+当前开发分支是 `codex/direction-facilities`。生产环境已于 2026-12-15 升级至 `1846fb3`（含研究方向关联、设备公开筛选、说明书与语雀教程链接、申请记录、借还闭环、维修履历和审计查询，已应用迁移 `049` 和 `050`）。本分支新增的小砺第一版改动尚未上线。
 
 ## 2. 代码与环境入口
 
@@ -26,8 +26,8 @@ RNAV 目前采用腾讯云单节点、双域名、前后端独立运行的架构
 - Monorepo 根目录：`/Users/aaron/Projects/rnav-platform`
 - 当前开发分支：`codex/direction-facilities`
 - 上一阶段分支：`codex/retire-paper-library`
-- 生产发布基线：`5f0540d`
-- 当前开发提交：`84f5e84`
+- 生产发布基线：`1846fb3`
+- 当前开发提交：见 `git log -1`
 - Git 工作区要求：开始工作先执行 `git status -sb`，结束时必须保持工作区干净并推送分支。
 
 ### 主要目录
@@ -106,12 +106,13 @@ npx tsx scripts/ops/smoke-member-directory.ts
 | 设备与实验平台台账 | 已上线基础能力 | `server/services/lab-assets`, `apps/web/features/console/lab-assets` |
 | 公开快照和媒体发布 | 已上线 | `server/services/public-site/publication.ts`, `packages/publication` |
 | 媒体引用计数和回收 | 已上线 | `048_media_lifecycle.sql`, `rnav-media-cleanup.timer` |
-| 研究方向管理 | 开发完成，待上线 | `DirectionsEditor.tsx`, `DirectionsPage.tsx` |
-| 研究方向关联平台/设备 | 开发完成，待上线 | `FacilityLinks.tsx`, `facilityIds` |
-| 设备说明书和语雀教程链接 | 开发完成，待上线 | `049_asset_guides.sql`, `AssetWorkbench.tsx` |
-| 设备申请记录与借还闭环 | 开发完成，待上线 | `050_asset_lifecycle_closure.sql`, `labAssetsService.ts`, `AssetWorkbench.tsx` |
-| 设备维修履历与附件 | 开发完成，待上线 | `050_asset_lifecycle_closure.sql`, `AssetMaintenancePanel.tsx` |
-| 设备状态变更与操作审计查询 | 开发完成，待上线 | `GET /api/lab-assets/audit-logs`, `AssetAuditPanel.tsx` |
+| 研究方向管理 | 已上线 | `DirectionsEditor.tsx`, `DirectionsPage.tsx` |
+| 研究方向关联平台/设备 | 已上线 | `FacilityLinks.tsx`, `facilityIds` |
+| 设备说明书和语雀教程链接 | 已上线 | `049_asset_guides.sql`, `AssetWorkbench.tsx` |
+| 设备申请记录与借还闭环 | 已上线 | `050_asset_lifecycle_closure.sql`, `labAssetsService.ts`, `AssetWorkbench.tsx` |
+| 设备维修履历与附件 | 已上线 | `050_asset_lifecycle_closure.sql`, `AssetMaintenancePanel.tsx` |
+| 设备状态变更与操作审计查询 | 已上线 | `GET /api/lab-assets/audit-logs`, `AssetAuditPanel.tsx` |
+| 小砺第一版（语雀 + 设备 + Vertex AI） | 开发完成，待上线 | `server/services/assistant/*`, `AssistantConsole.tsx` |
 
 ### 已移除的活动模块
 
@@ -154,21 +155,14 @@ lab_assets
 
 ## 6. 当前开发分支未上线内容
 
-当前 `codex/direction-facilities` 分支包含以下待上线变更。
+当前 `codex/direction-facilities` 分支包含以下待上线变更（无需数据库迁移）：
 
-1. 研究方向可以多选公开实验平台和设备。
-2. 官网研究方向卡片显示已发布关联目标，并支持深链接到平台或设备。
-3. 设备台账增加“纳入下次发布”和“不纳入下次发布”筛选。
-4. 设备编辑增加 HTTPS 说明书地址和语雀教程地址。
-5. 设备详情显示说明书、语雀教程和当前账号可见的申请记录。
-6. 小砺设备只读接口返回存放位置和文档链接。
-7. 新增数据库迁移 `049_asset_guides.sql`，增加 `manual_url` 和 `tutorial_url` 两列，旧数据默认空字符串。
-8. 借还审批闭环：支持撤回待审批申请、归还使用中/借出设备、拦截报废/维护中/本人占用冲突。
-9. 维修履历与附件：支持登记、编辑、完成、删除维修记录及媒体附件引用计数联动，并与设备 `maintenance`/`normal` 状况自动联动。
-10. 可查询操作审计：补充设备状态变更前后详情，新增管理员审计日志查询接口与详情抽屉时间线。
-11. 新增数据库迁移 `050_asset_lifecycle_closure.sql`，增量扩展 `lab_asset_usage_requests` 归还字段，新增 `lab_asset_maintenance_records`、`lab_asset_maintenance_attachments` 及审计查询索引。
+1. 语雀只读客户端 `server/services/assistant/yuqueClient.ts`：通过环境变量 `YUQUE_TOKEN` 接入 `liesmars-motion.yuque.com`，默认过滤个人工作区前缀 `/qnec8z/`，支持文档搜索与正文摘录。
+2. Vertex AI 客户端 `server/services/assistant/vertexAiClient.ts`：基于原生 RSA-SHA256 JWT 换取 OAuth2 Token 调用 Vertex AI `generateContent`（支持 `VERTEX_AI_CREDENTIALS_FILE` / `GOOGLE_APPLICATION_CREDENTIALS` / `VERTEX_AI_CREDENTIALS_JSON`，未配置凭证时自动降级为只读检索摘要模式）。
+3. 小砺编排服务与路由：`POST /api/assistant/chat`、`GET /api/assistant/yuque/search`，整合语雀文档、设备与平台台账（按 `lab_assets.read`/`write` 权限隔离）、成员公开资料，回答附来源链接并写入 `assistant.query` 审计日志。
+4. 控制台页面 `/console/assistant` 与 BFF 代理 `/api/assistant/[[...path]]`。
 
-上线前必须确认迁移账号、备份位置、候选构建、快照预览和回滚指针。当前不需要 DNS 变更。
+上线前在 `/etc/rnav/backend.env` 中配置 `YUQUE_TOKEN` 与 Vertex AI 凭证文件路径（`VERTEX_AI_CREDENTIALS_FILE`）即可启用完整大模型问答，严禁将凭证写入 Git。
 
 ## 7. 生产环境事实与操作边界
 
@@ -274,6 +268,18 @@ sed -n '1,220p' docs/architecture/PROGRESS.md
 - 未完成或风险：
 - 下一步：
 ```
+
+### 2026-12-15 codex/direction-facilities / 生产上线 1846fb3 & 小砺第一版开发
+
+- 完成：
+  1. 生产上线 `1846fb3`：服务器备份 PostgreSQL 到 `/var/backups/rnav-release-1846fb3` 并同步拷贝到本机 `~/Backups/rnav/2026-12-15-1846fb3/`（SHA-256 一致）；以 `postgres` 迁移账户应用 `049_asset_guides.sql` 和 `050_asset_lifecycle_closure.sql` 并授予 `rnav_platform_app` 新表权限；原子切换 `/srv/rnav/current` 并重启 `rnav-backend.service` / `rnav-web.service`。
+  2. 小砺第一版开发完成：实现语雀只读客户端（`liesmars-motion.yuque.com`，过滤个人工作区）、Vertex AI 原生客户端（JWT + OAuth2 + `generateContent`，未配置凭证时自动降级检索摘要）、多源只读检索编排、BFF 代理与 `/console/assistant` 对话工作台。
+- 验证：
+  1. 生产热检查：官网首页/方向/平台/团队 200，控制台登录 200，匿名访问 `/api/lab-assets/audit-logs` 401，后端健康检查 200，服务日志无报错。
+  2. 小砺开发验证：全量测试 367 项（81 + 266 + 6 + 14）通过，Build、Lint（0 warning）、OpenAPI 契约检查通过；使用环境变量传入语雀 Token 实测 `liesmars-motion.yuque.com` 搜索与正文摘录通过。
+- 生产操作：已获明确授权完成 `1846fb3` 上线与 `049`/`050` 迁移；小砺第一版尚未部署上线。
+- 未完成或风险：等待用户提供 Vertex AI Service Account JSON 凭证文件后，将小砺第一版连同环境变量一起部署上线。
+- 下一步：接入 Vertex AI JSON 凭证并上线小砺第一版，随后推进 P2 云服务器远程使用。
 
 ### 2026-12-15 codex/direction-facilities / 设备业务闭环
 

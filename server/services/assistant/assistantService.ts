@@ -1,0 +1,345 @@
+import type { Pool } from "pg";
+import type { LabAssetsService } from "../lab-assets/labAssetsService.js";
+import type { PublicSiteService } from "../public-site/service.js";
+import type { VertexAiClient, VertexAiMessage } from "./vertexAiClient.js";
+import type { YuqueClient } from "./yuqueClient.js";
+
+export type AssistantSource = {
+  id: string;
+  kind: "equipment" | "platform" | "yuque" | "member";
+  title: string;
+  subtitle: string;
+  excerpt: string;
+  href: string;
+  external: boolean;
+};
+
+export type AssistantChatActor = {
+  id: string;
+  displayName: string;
+  permissions: string[];
+};
+
+export type AssistantChatResult = {
+  answer: string;
+  mode: "vertex-ai" | "retrieval-only";
+  model: string;
+  sources: AssistantSource[];
+  notice?: string;
+};
+
+const STOP_WORDS = new Set([
+  "的", "了", "吗", "呢", "啊", "吧", "请问", "怎么", "如何", "什么", "哪些", "哪里", "在哪", "可以", "一下",
+  "帮我", "查询", "查找", "告诉", "一下", "我们", "课题组", "实验室", "有没有", "是否", "使用",
+]);
+
+function extractTerms(query: string): string[] {
+  const normalized = query.toLowerCase().trim();
+  const rawTokens = normalized.split(/[\s,，。？！?!、;；:：()（）[\]【】/\\]+/).filter(Boolean);
+  const terms = new Set<string>();
+  for (const token of rawTokens) {
+    if (token.length >= 2 && !STOP_WORDS.has(token)) terms.add(token);
+    const ascii = token.match(/[a-z0-9][a-z0-9._-]*/g) ?? [];
+    for (const part of ascii) {
+      if (part.length >= 2) terms.add(part);
+    }
+    const cjk = token.match(/[\u4e00-\u9fff]{2,}/g) ?? [];
+    for (const part of cjk) {
+      if (!STOP_WORDS.has(part)) terms.add(part);
+      if (part.length >= 4) {
+        for (let i = 0; i <= part.length - 2; i += 2) {
+          const slice = part.slice(i, i + 2);
+          if (!STOP_WORDS.has(slice)) terms.add(slice);
+        }
+      }
+    }
+  }
+  return [...terms].slice(0, 12);
+}
+
+function scoreText(haystack: string, query: string, terms: string[]) {
+  const lower = haystack.toLowerCase();
+  let score = 0;
+  const trimmed = query.toLowerCase().trim();
+  if (trimmed.length >= 2 && lower.includes(trimmed)) score += 6;
+  for (const term of terms) {
+    if (lower.includes(term)) score += term.length >= 4 ? 3 : 2;
+  }
+  return score;
+}
+
+const statusLabels: Record<string, string> = {
+  idle: "闲置可用",
+  in_use: "使用中",
+  mounted: "已装载在平台",
+  maintenance: "维护中",
+  lend: "外借中",
+  retired: "已报废",
+  active: "运行中",
+  building: "搭建中",
+};
+
+const SYSTEM_PROMPT = [
+  "你是 RNAV 实验室的内部只读智能助手「小砺」。",
+  "回答规则：",
+  "1. 严格基于提供的【检索来源】作答，不要编造未出现的设备、位置、参数或文档内容。",
+  "2. 在回答正文中使用 [1]、[2] 等编号标注引用的来源。",
+  "3. 如果检索来源中没有相关信息，请诚实说明未在当前设备台账、成员公开资料和语雀知识库中查到。",
+  "4. 你当前仅拥有只读查询能力，不能直接修改设备状态、审批申请或执行服务器操作；如需修改，请引导用户点击来源链接前往控制台处理。",
+  "5. 使用简洁、专业的中文回答。",
+].join("\n");
+
+function buildRetrievalFallback(message: string, sources: AssistantSource[], reason?: string): string {
+  if (!sources.length) {
+    return `未在当前可访问的设备台账、成员公开资料或语雀知识库中检索到与「${message}」直接匹配的结果。建议尝试更具体的设备编号、型号、平台名称或文档关键词。`;
+  }
+  const lines = [
+    `围绕「${message}」，共检索到 ${sources.length} 条相关参考资料：`,
+    "",
+    ...sources.map((source, index) => {
+      const kindLabel = {
+        equipment: "设备",
+        platform: "实验平台",
+        yuque: "语雀文档",
+        member: "成员公开资料",
+      }[source.kind];
+      const summary = source.excerpt ? ` — ${source.excerpt.slice(0, 140)}` : "";
+      return `[${index + 1}]（${kindLabel}）**${source.title}**${source.subtitle ? ` · ${source.subtitle}` : ""}${summary}`;
+    }),
+    "",
+    reason || "当前为只读检索摘要模式；点击下方来源卡片可查看完整页面或语雀原文档。",
+  ];
+  return lines.join("\n");
+}
+
+export function createAssistantService(dependencies: {
+  assets: Pick<LabAssetsService, "getSnapshot">;
+  publicSite?: Pick<PublicSiteService, "getTeam">;
+  yuque: YuqueClient;
+  vertexAi: VertexAiClient;
+  pool?: Pick<Pool, "query">;
+}) {
+  const { assets, publicSite, yuque, vertexAi, pool } = dependencies;
+
+  async function searchEquipmentAndPlatforms(actorId: string, query: string, terms: string[]) {
+    const snapshot = await assets.getSnapshot({ id: actorId, canManage: false });
+    const allAssets = Array.isArray(snapshot.assets) ? snapshot.assets : [];
+    const allPlatforms = Array.isArray(snapshot.platforms) ? snapshot.platforms : [];
+    const wantsAllIdle = /闲置|可用设备|能借/.test(query);
+    const wantsAllPlatforms = /有哪些.*平台|实验平台|平台列表/.test(query);
+
+    const scoredAssets = allAssets
+      .map((item: any) => {
+        const text = [
+          item.code, item.name?.zh, item.name?.en, item.deviceTypeName, item.manufacturer, item.model,
+          item.storageLocation, item.currentPlatformCode, item.description?.zh, item.description?.en,
+          statusLabels[item.displayState] ?? item.displayState,
+        ].filter(Boolean).join(" ");
+        let score = scoreText(text, query, terms);
+        if (wantsAllIdle && item.displayState === "idle") score += 4;
+        return { item, score };
+      })
+      .filter((entry: { score: number }) => entry.score > 0)
+      .sort((a: { score: number }, b: { score: number }) => b.score - a.score)
+      .slice(0, 4);
+
+    const scoredPlatforms = allPlatforms
+      .map((item: any) => {
+        const text = [
+          item.code, item.name?.zh, item.name?.en, item.description?.zh, item.description?.en,
+          item.location, statusLabels[item.status] ?? item.status, ...(item.assetCodes ?? []),
+        ].filter(Boolean).join(" ");
+        let score = scoreText(text, query, terms);
+        if (wantsAllPlatforms) score += 3;
+        return { item, score };
+      })
+      .filter((entry: { score: number }) => entry.score > 0)
+      .sort((a: { score: number }, b: { score: number }) => b.score - a.score)
+      .slice(0, 3);
+
+    const results: AssistantSource[] = [];
+    for (const { item } of scoredAssets) {
+      const details = [
+        `编号 ${item.code}`,
+        `状态：${statusLabels[item.displayState] ?? item.displayState}`,
+        item.storageLocation ? `存放位置：${item.storageLocation}` : "",
+        item.currentPlatformCode ? `所属平台：${item.currentPlatformCode}` : "",
+        item.manualUrl ? `说明书：${item.manualUrl}` : "",
+        item.tutorialUrl ? `语雀教程：${item.tutorialUrl}` : "",
+      ].filter(Boolean).join("；");
+      results.push({
+        id: `equipment:${item.code}`,
+        kind: "equipment",
+        title: item.name?.zh || item.name?.en || item.code,
+        subtitle: [item.deviceTypeName, item.model, statusLabels[item.displayState] ?? item.displayState].filter(Boolean).join(" · "),
+        excerpt: details,
+        href: `/console/lab-assets?asset=${encodeURIComponent(item.code)}`,
+        external: false,
+      });
+    }
+    for (const { item } of scoredPlatforms) {
+      const details = [
+        `平台编号 ${item.code}`,
+        `状态：${statusLabels[item.status] ?? item.status}`,
+        item.location ? `位置：${item.location}` : "",
+        item.assetCodes?.length ? `组成设备：${item.assetCodes.slice(0, 8).join("、")}` : "",
+        item.description?.zh || item.description?.en || "",
+      ].filter(Boolean).join("；");
+      results.push({
+        id: `platform:${item.code}`,
+        kind: "platform",
+        title: item.name?.zh || item.name?.en || item.code,
+        subtitle: `实验平台 · ${statusLabels[item.status] ?? item.status}`,
+        excerpt: details.slice(0, 320),
+        href: `/console/lab-assets`,
+        external: false,
+      });
+    }
+    return results;
+  }
+
+  async function searchPublicMembers(query: string, terms: string[]): Promise<AssistantSource[]> {
+    if (!publicSite) return [];
+    try {
+      const team = await publicSite.getTeam();
+      const allMembers = [
+        ...(team.faculty ?? []).map((m: any) => ({ ...m, groupLabel: "指导教师" })),
+        ...(team.students ?? []).map((m: any) => ({ ...m, groupLabel: "在读学生" })),
+        ...(team.alumni ?? []).map((m: any) => ({ ...m, groupLabel: "毕业校友" })),
+      ];
+      return allMembers
+        .map((member: any) => {
+          const text = [
+            member.name?.zh, member.name?.en, member.role?.zh, member.role?.en,
+            member.bio?.zh, member.bio?.en, member.groupLabel,
+          ].filter(Boolean).join(" ");
+          return { member, score: scoreText(text, query, terms) };
+        })
+        .filter((entry) => entry.score > 0)
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 3)
+        .map(({ member }) => ({
+          id: `member:${member.slug || member.name?.zh || member.name?.en}`,
+          kind: "member" as const,
+          title: member.name?.zh || member.name?.en || "课题组成员",
+          subtitle: [member.groupLabel, member.role?.zh || member.role?.en].filter(Boolean).join(" · "),
+          excerpt: (member.bio?.zh || member.bio?.en || "").slice(0, 260),
+          href: "/team",
+          external: false,
+        }));
+    } catch {
+      return [];
+    }
+  }
+
+  async function searchYuque(query: string): Promise<AssistantSource[]> {
+    if (!yuque.isConfigured()) return [];
+    try {
+      const hits = await yuque.searchDocs(query, 4);
+      const enriched = await Promise.all(
+        hits.map(async (hit, index) => {
+          const body = index < 2 ? await yuque.getDocExcerpt(hit.path, 1_200).catch(() => "") : "";
+          return {
+            id: `yuque:${hit.id}`,
+            kind: "yuque" as const,
+            title: hit.title,
+            subtitle: hit.info || "语雀知识库",
+            excerpt: body || hit.summary,
+            href: hit.url,
+            external: true,
+          };
+        }),
+      );
+      return enriched;
+    } catch {
+      return [];
+    }
+  }
+
+  return {
+    getCapabilities(user: { baseTier: string; permissions: string[] }) {
+      const equipment = user.permissions.some((permission) => permission === "lab_assets.read" || permission === "lab_assets.write");
+      return {
+        sources: [
+          equipment ? { id: "equipment" as const, status: "available" as const, href: "/api/v1/assistant/equipment" } : { id: "equipment" as const, status: "forbidden" as const },
+          yuque.isConfigured() ? { id: "yuque" as const, status: "available" as const, href: "/api/v1/assistant/yuque/search" } : { id: "yuque" as const, status: "unconfigured" as const },
+          { id: "remote-use" as const, status: "unconfigured" as const },
+        ],
+        model: {
+          provider: "vertex-ai" as const,
+          configured: vertexAi.isConfigured(),
+          model: vertexAi.model,
+        },
+        canRequestChanges: user.baseTier === "super",
+        writeToolsEnabled: false as const,
+      };
+    },
+    async searchYuqueDocs(query: string, limit = 6) {
+      if (!yuque.isConfigured()) return { configured: false, items: [] };
+      const items = await yuque.searchDocs(query, limit);
+      return { configured: true, items };
+    },
+    async chat(input: {
+      message: string;
+      history: VertexAiMessage[];
+      actor: AssistantChatActor;
+    }): Promise<AssistantChatResult> {
+      const terms = extractTerms(input.message);
+      const canReadAssets = input.actor.permissions.some(
+        (permission) => permission === "lab_assets.read" || permission === "lab_assets.write",
+      );
+
+      const [equipmentSources, yuqueSources, memberSources] = await Promise.all([
+        canReadAssets ? searchEquipmentAndPlatforms(input.actor.id, input.message, terms) : Promise.resolve([]),
+        searchYuque(input.message),
+        searchPublicMembers(input.message, terms),
+      ]);
+
+      const sources = [...yuqueSources, ...equipmentSources, ...memberSources].slice(0, 8);
+      const context = sources.length
+        ? `【检索来源】\n${sources.map((source, index) => `[${index + 1}] (${source.kind}) ${source.title} | ${source.subtitle} | 链接: ${source.href}\n内容: ${source.excerpt || "无摘要"}`).join("\n\n")}`
+        : "【检索来源】无匹配结果。";
+
+      let answer: string;
+      let mode: "vertex-ai" | "retrieval-only" = "retrieval-only";
+      let notice: string | undefined;
+
+      if (vertexAi.isConfigured()) {
+        try {
+          answer = await vertexAi.generateAnswer({
+            systemPrompt: SYSTEM_PROMPT,
+            history: input.history,
+            message: input.message,
+            context,
+          });
+          mode = "vertex-ai";
+        } catch {
+          answer = buildRetrievalFallback(
+            input.message,
+            sources,
+            "Vertex AI 暂时不可用，已自动降级为只读检索摘要模式。",
+          );
+          notice = "Vertex AI 暂时不可用，已降级为只读检索摘要。";
+        }
+      } else {
+        answer = buildRetrievalFallback(
+          input.message,
+          sources,
+          "当前未配置 Vertex AI 凭证，已使用只读检索摘要模式返回结果。",
+        );
+        notice = "未配置 Vertex AI 凭证，当前为只读检索摘要模式。";
+      }
+
+      if (pool) {
+        await pool.query(
+          `INSERT INTO audit_logs(actor_id,action,target_type,target_id,detail) VALUES($1,'assistant.query','assistant','xiaoli',$2::jsonb)`,
+          [input.actor.id, JSON.stringify({ mode, sourceCount: sources.length, messageLength: input.message.length })],
+        ).catch(() => {});
+      }
+
+      return { answer, mode, model: vertexAi.model, sources, notice };
+    },
+  };
+}
+
+export type AssistantService = ReturnType<typeof createAssistantService>;

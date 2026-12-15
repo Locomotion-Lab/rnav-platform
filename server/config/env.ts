@@ -22,6 +22,16 @@ const schema = z.object({
   COS_SECRET_ID: z.string().optional(), COS_SECRET_KEY: z.string().optional(), COS_REGION: z.string().optional(),
   COS_BUCKET: z.string().optional(), COS_PUBLIC_BASE_URL: optionalUrl, COS_PATH_PREFIX: z.string().default("rnav"),
   MEDIA_MAX_UPLOAD_BYTES: z.coerce.number().int().min(1).max(100 * 1024 * 1024).default(20 * 1024 * 1024),
+  YUQUE_API_BASE_URL: z.string().url().default("https://liesmars-motion.yuque.com/api/v2"),
+  YUQUE_WEB_BASE_URL: z.string().url().default("https://liesmars-motion.yuque.com"),
+  YUQUE_TOKEN: optionalString,
+  YUQUE_EXCLUDED_PATH_PREFIXES: z.string().default("/qnec8z/"),
+  VERTEX_AI_CREDENTIALS_FILE: optionalString,
+  GOOGLE_APPLICATION_CREDENTIALS: optionalString,
+  VERTEX_AI_CREDENTIALS_JSON: optionalString,
+  VERTEX_AI_PROJECT_ID: optionalString,
+  VERTEX_AI_LOCATION: z.string().min(1).default("global"),
+  VERTEX_AI_MODEL: z.string().min(1).default("gemini-2.5-flash"),
 }).passthrough().superRefine((value,context)=>{if(value.REQUIRE_GATEWAY_TOKEN === "true" && (!value.GATEWAY_TOKEN || value.GATEWAY_TOKEN.length < 32))context.addIssue({code:"custom",path:["GATEWAY_TOKEN"],message:"Production gateway token must contain at least 32 characters"});});
 
 export function loadEnv(source: Record<string, string | undefined> = process.env) {
@@ -34,5 +44,14 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
     storageProvider: parsed.STORAGE_PROVIDER, storageRoot: parsed.STORAGE_ROOT,
     cosSecretId: parsed.COS_SECRET_ID, cosSecretKey: parsed.COS_SECRET_KEY, cosRegion: parsed.COS_REGION, cosBucket: parsed.COS_BUCKET,
     cosPublicBaseUrl: parsed.COS_PUBLIC_BASE_URL, cosPathPrefix: parsed.COS_PATH_PREFIX, mediaMaxUploadBytes: parsed.MEDIA_MAX_UPLOAD_BYTES,
+    yuqueApiBaseUrl: parsed.YUQUE_API_BASE_URL,
+    yuqueWebBaseUrl: parsed.YUQUE_WEB_BASE_URL,
+    yuqueToken: parsed.YUQUE_TOKEN,
+    yuqueExcludedPathPrefixes: parsed.YUQUE_EXCLUDED_PATH_PREFIXES.split(",").map((item) => item.trim()).filter(Boolean),
+    vertexAiCredentialsFile: parsed.VERTEX_AI_CREDENTIALS_FILE ?? parsed.GOOGLE_APPLICATION_CREDENTIALS,
+    vertexAiCredentialsJson: parsed.VERTEX_AI_CREDENTIALS_JSON,
+    vertexAiProjectId: parsed.VERTEX_AI_PROJECT_ID,
+    vertexAiLocation: parsed.VERTEX_AI_LOCATION,
+    vertexAiModel: parsed.VERTEX_AI_MODEL,
   };
 }

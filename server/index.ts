@@ -4,6 +4,9 @@ import pg from "pg";
 import { createAuthMiddleware, createPostgresAuthRepository } from "./middleware/auth.js";
 import { createContractRouter } from "./routes/contract.js";
 import { createAssistantRouter } from "./routes/assistant.js";
+import { createAssistantService } from "./services/assistant/assistantService.js";
+import { createVertexAiClient } from "./services/assistant/vertexAiClient.js";
+import { createYuqueClient } from "./services/assistant/yuqueClient.js";
 import { createPublisherService } from "./services/public-site/publisher-service.js";
 import { createPublicationsRouter } from "./routes/publications.js";
 import { createApp } from "./app.js";
@@ -40,12 +43,30 @@ const publicService = createPublicSiteService(createPostgresPublicSiteRepository
 const siteAdminService = createSiteAdminService(createPostgresSiteAdminRepository(pool));
 const profileService = createProfileService(pool);
 const labAssets = createLabAssetsService(pool);
+const assistantService = createAssistantService({
+  assets: labAssets,
+  publicSite: publicService,
+  yuque: createYuqueClient({
+    apiBaseUrl: env.yuqueApiBaseUrl,
+    webBaseUrl: env.yuqueWebBaseUrl,
+    token: env.yuqueToken,
+    excludedPathPrefixes: env.yuqueExcludedPathPrefixes,
+  }),
+  vertexAi: createVertexAiClient({
+    credentialsFile: env.vertexAiCredentialsFile,
+    credentialsJson: env.vertexAiCredentialsJson,
+    projectId: env.vertexAiProjectId,
+    location: env.vertexAiLocation,
+    model: env.vertexAiModel,
+  }),
+  pool,
+});
 const app = createApp({
   gatewayToken: env.gatewayToken, writeEnabled:env.writeEnabled,
   health: { database: async () => { await pool.query("SELECT 1"); return true; } },
   routers: [
     createContractRouter(),
-    createAssistantRouter(authMiddleware, labAssets),
+    createAssistantRouter(authMiddleware, labAssets, { assistant: assistantService, trustProxy: true }),
     createPublicationsRouter({authMiddleware,service:createPublisherService(pool,createStorage(env),{root:env.publicationRoot,signingKey:env.publicationSigningKey})}),
     createAuthRouter({ repository: authRepository, authMiddleware, cookieSecure: env.cookieSecure, accountService: createAccountService(pool), trustProxy: true }),
     createProfileRouter({ authMiddleware, service: profileService, trustProxy: true }),

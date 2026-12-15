@@ -31,4 +31,11 @@ Phase 1 审计、Phase 2 功能精简与前后端分离、Phase 3 隔离双节�
 - 借还审批闭环：阻止对已报废、维护中或本人正在使用的设备提交申请，审批批准前再次校验设备状况防止并发冲突；新增待审批申请撤回（`POST /api/lab-assets/usage-requests/:id/cancel`）与设备归还（`POST /api/lab-assets/assets/:code/return`），归还时释放占用、更新存放位置并回写 `returned_at`/`returned_by`/`return_note`。
 - 维修履历与附件：新增增量迁移 `050_asset_lifecycle_closure.sql`（增加归还字段、`lab_asset_maintenance_records` 与 `lab_asset_maintenance_attachments`），接入 `rnav_media_reference_count` 与媒体生命周期触发器（禁止引用回收站媒体，删除记录后自动回收无引用图片）。新增进行中维修自动将设备置为维护中，全部完成后自动恢复正常。
 - 审计与公开边界：补充设备编辑、借还、撤回、维修等操作的 `audit_logs` 状态变更明细，新增管理员可查询审计接口 `GET /api/lab-assets/audit-logs` 及设备详情抽屉的「维修履历」「变更审计」面板；官网公开投影仍不包含借用人、申请记录、维修履历与审计数据。
-- 验证：全量测试 364 项（81 + 263 + 6 + 14）、Build、Lint（0 warning）、OpenAPI 契约检查及隔离 PostgreSQL 迁移（001–050）与业务闭环演练全部通过。未执行生产迁移或上线。
+- 验证：全量测试 364 项（81 + 263 + 6 + 14）、Build、Lint（0 warning）、OpenAPI 契约检查及隔离 PostgreSQL 迁移（001–050）与业务闭环演练全部通过。2026-12-15 已上线至生产 `1846fb3`（数据库已备份至服务器 `/var/backups/rnav-release-1846fb3` 及 Mac mini `~/Backups/rnav/2026-12-15-1846fb3/`，已应用迁移 `049`、`050` 并通过健康检查）。
+
+## 2026-12-15 小砺第一版（开发分支）
+
+- 多源只读检索：新增语雀只读客户端（默认 `liesmars-motion.yuque.com`，自动过滤 `/qnec8z/` 个人工作区，通过 `YUQUE_TOKEN` 环境变量鉴权）、设备与平台台账检索（复用 `lab_assets.read`/`write` 权限且不含隐私字段）、成员公开资料检索；所有回答均附站内业务链接或语雀原文链接。
+- Vertex AI 接入：新增原生 Service Account JWT 鉴权客户端，支持 `VERTEX_AI_CREDENTIALS_FILE` / `GOOGLE_APPLICATION_CREDENTIALS` / `VERTEX_AI_CREDENTIALS_JSON`，默认模型 `gemini-2.5-flash`（`location=global`）；未配置凭证或模型异常时自动降级为只读检索摘要模式。
+- 控制台界面与路由：新增 `POST /api/assistant/chat`、`GET /api/assistant/yuque/search`、BFF 代理 `/api/assistant/[[...path]]` 与 `/console/assistant` 对话工作台。
+- 验证：全量测试 367 项（81 + 266 + 6 + 14）、Build、Lint、OpenAPI 契约检查及 `liesmars-motion.yuque.com` 实测检索通过。等待提供 Vertex AI JSON 凭证后部署上线。

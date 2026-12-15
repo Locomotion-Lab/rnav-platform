@@ -1,8 +1,12 @@
 import { Router, type RequestHandler } from "express";
-import { z } from "zod";
+import { z, ZodError } from "zod";
 import { requireLogin } from "../middleware/auth.js";
 import { requirePasswordChanged } from "../middleware/requirePasswordChanged.js";
 import { requirePermission } from "../middleware/requirePermission.js";
+import { createRequireSameOrigin } from "../middleware/requireSameOrigin.js";
+import { createAssistantService, type AssistantService } from "../services/assistant/assistantService.js";
+import { createVertexAiClient } from "../services/assistant/vertexAiClient.js";
+import { createYuqueClient } from "../services/assistant/yuqueClient.js";
 import type { createLabAssetsService } from "../services/lab-assets/labAssetsService.js";
 import { assetSchema } from "../services/lab-assets/schemas.js";
 
@@ -18,26 +22,53 @@ export const assistantCapabilitiesSchema = z.object({
     status: z.enum(["available", "forbidden", "unconfigured"]),
     href: z.string().optional(),
   })),
+  model: z.object({
+    provider: z.literal("vertex-ai"),
+    configured: z.boolean(),
+    model: z.string(),
+  }).optional(),
   canRequestChanges: z.boolean(),
   writeToolsEnabled: z.literal(false),
 });
 
-export function createAssistantRouter(auth: RequestHandler, assets: Pick<ReturnType<typeof createLabAssetsService>, "getSnapshot">) {
+export const assistantChatRequestSchema = z.object({
+  message: z.string().trim().min(1, "请输入问题").max(2_000),
+  history: z.array(z.object({
+    role: z.enum(["user", "assistant"]),
+    content: z.string().trim().min(1).max(4_000),
+  }).strict()).max(12).default([]),
+}).strict();
+
+const yuqueSearchQuerySchema = z.object({
+  q: z.string().trim().min(1).max(200),
+  limit: z.coerce.number().int().min(1).max(15).default(6),
+}).strict();
+
+type RouterOptions = {
+  assistant?: AssistantService;
+  trustProxy?: boolean;
+};
+
+export function createAssistantRouter(
+  auth: RequestHandler,
+  assets: Pick<ReturnType<typeof createLabAssetsService>, "getSnapshot">,
+  options: RouterOptions = {},
+) {
   const router = Router();
+  const sameOrigin = createRequireSameOrigin({ trustProxy: options.trustProxy ?? false });
+  const assistant = options.assistant ?? createAssistantService({
+    assets,
+    yuque: createYuqueClient({ apiBaseUrl: "https://liesmars-motion.yuque.com/api/v2", webBaseUrl: "https://liesmars-motion.yuque.com" }),
+    vertexAi: createVertexAiClient({}),
+  });
+
   router.use("/api/assistant", auth, requireLogin, requirePasswordChanged, requirePermission("console.access"));
 
   router.get("/api/assistant/capabilities", (request, response) => {
     const user = request.authUser!;
-    const equipment = user.permissions.some((permission) => permission === "lab_assets.read" || permission === "lab_assets.write");
-    response.set("Cache-Control", "no-store").json({
-      sources: [
-        equipment ? { id: "equipment", status: "available", href: "/api/v1/assistant/equipment" } : { id: "equipment", status: "forbidden" },
-        { id: "yuque", status: "unconfigured" },
-        { id: "remote-use", status: "unconfigured" },
-      ],
-      canRequestChanges: user.baseTier === "super",
-      writeToolsEnabled: false,
-    } satisfies z.infer<typeof assistantCapabilitiesSchema>);
+    response.set("Cache-Control", "no-store").json(
+      assistant.getCapabilities(user) satisfies z.infer<typeof assistantCapabilitiesSchema>,
+    );
   });
 
   router.get("/api/assistant/equipment", async (request, response) => {
@@ -52,6 +83,39 @@ export function createAssistantRouter(auth: RequestHandler, assets: Pick<ReturnT
         manualUrl, tutorialUrl, storageLocation, code, name, manufacturer, model, condition, currentPlatformCode,
       })),
     });
+  });
+
+  router.get("/api/assistant/yuque/search", async (request, response, next) => {
+    try {
+      const query = yuqueSearchQuerySchema.parse(request.query);
+      const result = await assistant.searchYuqueDocs(query.q, query.limit);
+      response.set("Cache-Control", "no-store").json(result);
+    } catch (error) {
+      if (error instanceof ZodError) {
+        response.status(400).json({ error: "Validation failed", issues: error.issues });
+        return;
+      }
+      next(error);
+    }
+  });
+
+  router.post("/api/assistant/chat", sameOrigin, async (request, response, next) => {
+    try {
+      const body = assistantChatRequestSchema.parse(request.body);
+      const user = request.authUser!;
+      const result = await assistant.chat({
+        message: body.message,
+        history: body.history,
+        actor: { id: user.id, displayName: user.displayName, permissions: user.permissions },
+      });
+      response.set("Cache-Control", "no-store").json(result);
+    } catch (error) {
+      if (error instanceof ZodError) {
+        response.status(400).json({ error: "Validation failed", issues: error.issues });
+        return;
+      }
+      next(error);
+    }
   });
   return router;
 }
