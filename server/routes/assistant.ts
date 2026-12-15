@@ -5,7 +5,7 @@ import { requirePasswordChanged } from "../middleware/requirePasswordChanged.js"
 import { requirePermission } from "../middleware/requirePermission.js";
 import { createRequireSameOrigin } from "../middleware/requireSameOrigin.js";
 import { createAssistantService, type AssistantService } from "../services/assistant/assistantService.js";
-import { createVertexAiClient } from "../services/assistant/vertexAiClient.js";
+import { createDeepSeekClient } from "../services/assistant/llmClient.js";
 import { createYuqueClient } from "../services/assistant/yuqueClient.js";
 import type { createLabAssetsService } from "../services/lab-assets/labAssetsService.js";
 import { assetSchema } from "../services/lab-assets/schemas.js";
@@ -23,7 +23,7 @@ export const assistantCapabilitiesSchema = z.object({
     href: z.string().optional(),
   })),
   model: z.object({
-    provider: z.enum(["vertex-ai", "google-ai-studio", "openai-compatible"]),
+    provider: z.literal("deepseek"),
     configured: z.boolean(),
     model: z.string(),
   }).optional(),
@@ -59,7 +59,7 @@ export function createAssistantRouter(
   const assistant = options.assistant ?? createAssistantService({
     assets,
     yuque: createYuqueClient({ apiBaseUrl: "https://liesmars-motion.yuque.com/api/v2", webBaseUrl: "https://liesmars-motion.yuque.com" }),
-    vertexAi: createVertexAiClient({}),
+    llm: createDeepSeekClient({}),
   });
 
   router.use("/api/assistant", auth, requireLogin, requirePasswordChanged, requirePermission("console.access"));

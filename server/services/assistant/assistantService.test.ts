@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
-import { generateKeyPairSync } from "node:crypto";
 import test from "node:test";
 import { createAssistantService } from "./assistantService.js";
-import { createGoogleAiStudioClient, createLlmClient, createOpenAiCompatibleClient } from "./llmClient.js";
-import { createVertexAiClient } from "./vertexAiClient.js";
+import { createDeepSeekClient } from "./llmClient.js";
 import { createYuqueClient } from "./yuqueClient.js";
 
 test("yuque client filters excluded personal prefixes and fetches doc excerpts", async () => {
@@ -42,30 +40,16 @@ test("yuque client filters excluded personal prefixes and fetches doc excerpts",
   assert.equal(calls.length, 2);
 });
 
-test("vertex ai client signs JWT, exchanges OAuth token, and calls generateContent", async () => {
-  const { privateKey } = generateKeyPairSync("rsa", {
-    modulusLength: 2048,
-    privateKeyEncoding: { type: "pkcs8", format: "pem" },
-    publicKeyEncoding: { type: "spki", format: "pem" },
-  });
+test("deepseek client calls chat completions and returns grounded text", async () => {
   const calls: string[] = [];
-  const client = createVertexAiClient({
-    credentialsJson: JSON.stringify({
-      client_email: "xiaoli@demo-project.iam.gserviceaccount.com",
-      private_key: privateKey,
-      project_id: "demo-project",
-      token_uri: "https://oauth2.googleapis.com/token",
-    }),
-    location: "global",
-    model: "gemini-2.5-flash",
+  const client = createDeepSeekClient({
+    baseUrl: "https://api.deepseek.com/v1",
+    apiKey: "sk-test",
+    model: "deepseek-chat",
     fetchImpl: (async (url: string | URL) => {
-      const target = String(url);
-      calls.push(target);
-      if (target === "https://oauth2.googleapis.com/token") {
-        return new Response(JSON.stringify({ access_token: "ya29.mock", expires_in: 3600 }), { status: 200 });
-      }
+      calls.push(String(url));
       return new Response(JSON.stringify({
-        candidates: [{ content: { parts: [{ text: "RealSense D455 位于 507-A 柜 [1]。" }] } }],
+        choices: [{ message: { content: "RealSense D455 位于 507-A 柜 [1]。" } }],
       }), { status: 200 });
     }) as typeof fetch,
   });
@@ -78,11 +62,10 @@ test("vertex ai client signs JWT, exchanges OAuth token, and calls generateConte
     context: "[1] D455",
   });
   assert.match(answer, /507-A 柜/);
-  assert.equal(calls[0], "https://oauth2.googleapis.com/token");
-  assert.match(calls[1], /https:\/\/aiplatform\.googleapis\.com\/v1\/projects\/demo-project\/locations\/global\/publishers\/google\/models\/gemini-2\.5-flash:generateContent/);
+  assert.equal(calls[0], "https://api.deepseek.com/v1/chat/completions");
 });
 
-test("assistant service combines authorized sources, cites links, and falls back when Vertex AI is unconfigured", async () => {
+test("assistant service combines authorized sources, cites links, and falls back when DeepSeek is unconfigured", async () => {
   const audited: unknown[] = [];
   const service = createAssistantService({
     assets: {
@@ -127,7 +110,7 @@ test("assistant service combines authorized sources, cites links, and falls back
       }],
       getDocExcerpt: async () => "支持 USB3.0 接入并标定。",
     },
-    vertexAi: createVertexAiClient({}),
+    llm: createDeepSeekClient({}),
     pool: {
       query: async (_sql: string, values?: unknown[]) => {
         audited.push(values);
@@ -154,41 +137,4 @@ test("assistant service combines authorized sources, cites links, and falls back
   });
   assert.equal(alumniResult.sources.some((s) => s.kind === "equipment"), false);
   assert.equal(alumniResult.sources.some((s) => s.kind === "yuque"), true);
-});
-
-test("unified llm client supports DeepSeek/OpenAI-compatible, Google AI Studio, and auto selection", async () => {
-  const openAiCalls: string[] = [];
-  const deepseek = createOpenAiCompatibleClient({
-    baseUrl: "https://api.deepseek.com/v1",
-    apiKey: "sk-test",
-    model: "deepseek-chat",
-    fetchImpl: (async (url: string | URL) => {
-      openAiCalls.push(String(url));
-      return new Response(JSON.stringify({
-        choices: [{ message: { content: "DeepSeek 回复 [1]" } }],
-      }), { status: 200 });
-    }) as typeof fetch,
-  });
-  assert.equal(deepseek.isConfigured(), true);
-  assert.equal(await deepseek.generateAnswer({ systemPrompt: "s", history: [], message: "q", context: "c" }), "DeepSeek 回复 [1]");
-  assert.equal(openAiCalls[0], "https://api.deepseek.com/v1/chat/completions");
-
-  const aiStudioCalls: string[] = [];
-  const aiStudio = createGoogleAiStudioClient({
-    apiKey: "AIza-test",
-    model: "gemini-2.5-flash",
-    fetchImpl: (async (url: string | URL) => {
-      aiStudioCalls.push(String(url));
-      return new Response(JSON.stringify({
-        candidates: [{ content: { parts: [{ text: "AI Studio 回复 [1]" }] } }],
-      }), { status: 200 });
-    }) as typeof fetch,
-  });
-  assert.equal(aiStudio.isConfigured(), true);
-  assert.equal(await aiStudio.generateAnswer({ systemPrompt: "s", history: [], message: "q", context: "c" }), "AI Studio 回复 [1]");
-  assert.equal(aiStudioCalls[0], "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent");
-
-  assert.equal(createLlmClient({ provider: "auto", openAiCompatible: { apiKey: "sk-test" }, googleAiStudio: { apiKey: "AIza" } }).provider, "openai-compatible");
-  assert.equal(createLlmClient({ provider: "auto", googleAiStudio: { apiKey: "AIza" } }).provider, "google-ai-studio");
-  assert.equal(createLlmClient({ provider: "vertex-ai", openAiCompatible: { apiKey: "sk-test" } }).provider, "vertex-ai");
 });

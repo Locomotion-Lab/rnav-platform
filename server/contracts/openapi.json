@@ -14085,11 +14085,7 @@
             "properties": {
               "provider": {
                 "type": "string",
-                "enum": [
-                  "vertex-ai",
-                  "google-ai-studio",
-                  "openai-compatible"
-                ]
+                "const": "deepseek"
               },
               "configured": {
                 "type": "boolean"

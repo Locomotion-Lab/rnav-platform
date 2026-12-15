@@ -14,7 +14,7 @@ RNAV 目前采用腾讯云单节点、双域名、前后端独立运行的架构
 - 控制台管理官网内容、研究方向、成员账号、设备、媒体和发布快照。
 - 论文库、论文同步、采购业务、Monitor 业务已从活动产品中移除。
 - 历史数据库表、历史论文数据、历史 COS 对象和迁移文件暂时保留，等待独立归档方案。
-- 小砺第一版已在开发分支实现只读多源检索问答（语雀 `liesmars-motion.yuque.com` 只读知识库 + 设备与平台台账 + 成员公开资料 + Vertex AI 接入与检索摘要降级），待配置 Vertex AI JSON 凭证后一并上线。
+- 小砺第一版已在开发分支实现只读多源检索问答（语雀 `liesmars-motion.yuque.com` 只读知识库 + 设备与平台台账 + 成员公开资料 + DeepSeek 接入与检索摘要降级），待配置 `DEEPSEEK_API_KEY` 后一并上线。
 
 当前开发分支是 `codex/direction-facilities`。生产环境已于 2026-12-15 升级至 `1846fb3`（含研究方向关联、设备公开筛选、说明书与语雀教程链接、申请记录、借还闭环、维修履历和审计查询，已应用迁移 `049` 和 `050`）。本分支新增的小砺第一版改动尚未上线。
 
@@ -112,7 +112,7 @@ npx tsx scripts/ops/smoke-member-directory.ts
 | 设备申请记录与借还闭环 | 已上线 | `050_asset_lifecycle_closure.sql`, `labAssetsService.ts`, `AssetWorkbench.tsx` |
 | 设备维修履历与附件 | 已上线 | `050_asset_lifecycle_closure.sql`, `AssetMaintenancePanel.tsx` |
 | 设备状态变更与操作审计查询 | 已上线 | `GET /api/lab-assets/audit-logs`, `AssetAuditPanel.tsx` |
-| 小砺第一版（语雀 + 设备 + Vertex AI） | 开发完成，待上线 | `server/services/assistant/*`, `AssistantConsole.tsx` |
+| 小砺第一版（语雀 + 设备 + DeepSeek） | 开发完成，待上线 | `server/services/assistant/*`, `AssistantConsole.tsx` |
 
 ### 已移除的活动模块
 
@@ -158,11 +158,11 @@ lab_assets
 当前 `codex/direction-facilities` 分支包含以下待上线变更（无需数据库迁移）：
 
 1. 语雀只读客户端 `server/services/assistant/yuqueClient.ts`：通过环境变量 `YUQUE_TOKEN` 接入 `liesmars-motion.yuque.com`，默认过滤个人工作区前缀 `/qnec8z/`，支持文档搜索与正文摘录。
-2. Vertex AI 客户端 `server/services/assistant/vertexAiClient.ts`：基于原生 RSA-SHA256 JWT 换取 OAuth2 Token 调用 Vertex AI `generateContent`（支持 `VERTEX_AI_CREDENTIALS_FILE` / `GOOGLE_APPLICATION_CREDENTIALS` / `VERTEX_AI_CREDENTIALS_JSON`，未配置凭证时自动降级为只读检索摘要模式）。
+2. DeepSeek 客户端 `server/services/assistant/llmClient.ts`：基于 `DEEPSEEK_API_KEY`、`DEEPSEEK_BASE_URL`（默认 `https://api.deepseek.com/v1`）、`DEEPSEEK_MODEL`（默认 `deepseek-chat`）调用 DeepSeek Chat Completions；未配置 API Key 时自动降级为只读检索摘要模式。
 3. 小砺编排服务与路由：`POST /api/assistant/chat`、`GET /api/assistant/yuque/search`，整合语雀文档、设备与平台台账（按 `lab_assets.read`/`write` 权限隔离）、成员公开资料，回答附来源链接并写入 `assistant.query` 审计日志。
 4. 控制台页面 `/console/assistant` 与 BFF 代理 `/api/assistant/[[...path]]`。
 
-上线前在 `/etc/rnav/backend.env` 中配置 `YUQUE_TOKEN` 与 Vertex AI 凭证文件路径（`VERTEX_AI_CREDENTIALS_FILE`）即可启用完整大模型问答，严禁将凭证写入 Git。
+上线前在 `/etc/rnav/backend.env` 中配置 `YUQUE_TOKEN` 与 `DEEPSEEK_API_KEY` 即可启用完整大模型问答，严禁将凭证写入 Git。
 
 ## 7. 生产环境事实与操作边界
 

@@ -10,23 +10,15 @@ type SourceStatus = {
   href?: string;
 };
 
-type LlmProvider = "vertex-ai" | "google-ai-studio" | "openai-compatible";
-
 type Capabilities = {
   sources: SourceStatus[];
   model?: {
-    provider: LlmProvider;
+    provider: "deepseek";
     configured: boolean;
     model: string;
   };
   canRequestChanges: boolean;
   writeToolsEnabled: false;
-};
-
-const providerLabels: Record<LlmProvider, string> = {
-  "vertex-ai": "Vertex AI",
-  "google-ai-studio": "Google AI Studio",
-  "openai-compatible": "OpenAI 兼容",
 };
 
 type AssistantSource = {
@@ -43,7 +35,7 @@ type ChatMessage = {
   id: string;
   role: "user" | "assistant";
   content: string;
-  mode?: LlmProvider | "retrieval-only";
+  mode?: "deepseek" | "retrieval-only";
   model?: string;
   notice?: string;
   sources?: AssistantSource[];
@@ -123,7 +115,7 @@ export function AssistantConsole() {
       });
       const payload = (await response.json().catch(() => ({}))) as {
         answer?: string;
-        mode?: LlmProvider | "retrieval-only";
+        mode?: "deepseek" | "retrieval-only";
         model?: string;
         notice?: string;
         sources?: AssistantSource[];
@@ -204,7 +196,7 @@ export function AssistantConsole() {
             ))}
             {capabilities.model ? (
               <ConsoleStatusBadge tone={capabilities.model.configured ? "info" : "neutral"}>
-                {providerLabels[capabilities.model.provider]} ({capabilities.model.model})：
+                DeepSeek ({capabilities.model.model})：
                 {capabilities.model.configured ? "已就绪" : "检索摘要模式"}
               </ConsoleStatusBadge>
             ) : null}
@@ -250,7 +242,7 @@ export function AssistantConsole() {
                 <span className="text-slate-400">
                   {message.mode === "retrieval-only"
                     ? "只读检索摘要"
-                    : `${providerLabels[message.mode]} · ${message.model ?? ""}`}
+                    : `DeepSeek · ${message.model ?? ""}`}
                 </span>
               ) : null}
             </div>
