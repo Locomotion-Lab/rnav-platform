@@ -43,6 +43,6 @@ npm run api:check
 - [实施进度与历史方案](docs/architecture/PROGRESS.md)
 - [API v1 契约及当前覆盖边界](docs/api/README.md)
 - [Phase 3 双节点准备与验证（历史）](docs/phase3/README.md)
-- [论文模块下线候选与验证记录](docs/architecture/retire-paper-library.md)
+- [论文模块下线与验证记录](docs/architecture/retire-paper-library.md)
 
 数据库、内部文件、发布包和秘密不提交 Git。生产写入、重启、部署、历史数据或 COS 清理必须另行明确批准。
