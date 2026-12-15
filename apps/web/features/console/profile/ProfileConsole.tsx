@@ -1,4 +1,5 @@
 "use client";
+import Image from "next/image";
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -127,7 +128,7 @@ function TextField({ label, value, onChange, placeholder }: { label: string; val
 function TextArea({ label, value, onChange }: { label: string; value: string; onChange(value: string): void }) { return <label className="text-sm font-medium sm:col-span-2">{label}<textarea className={`${input} min-h-28`} value={value} onChange={(event) => onChange(event.target.value)} /></label>; }
 function ReadOnly({ label, value }: { label: string; value: string }) { return <label className="text-sm font-medium">{label}<input className={`${input} bg-slate-100`} disabled value={value} /></label>; }
 function Range({ label, value, min, max, step = 1, onChange }: { label: string; value: number; min: number; max: number; step?: number; onChange(value: number): void }) { return <label className="text-xs font-medium text-slate-700">{label}<span className="ml-2 text-slate-500">{value}</span><input className="mt-2 block w-full accent-cyan-700" max={max} min={min} onChange={(event) => onChange(Number(event.target.value))} step={step} type="range" value={value} /></label>; }
-function AvatarPreview({ alt, className, profile }: { alt: string; className: string; profile: Pick<Profile, "avatarUrl" | "avatarPositionX" | "avatarPositionY" | "avatarZoom"> }) { return <div className={`aspect-square overflow-hidden bg-slate-100 ${className}`}><img alt={alt} className="h-full w-full object-cover" src={profile.avatarUrl ?? ""} style={{ objectPosition: `${profile.avatarPositionX}% ${profile.avatarPositionY}%`, transform: `scale(${profile.avatarZoom})`, transformOrigin: `${profile.avatarPositionX}% ${profile.avatarPositionY}%` }} /></div>; }
+function AvatarPreview({ alt, className, profile }: { alt: string; className: string; profile: Pick<Profile, "avatarUrl" | "avatarPositionX" | "avatarPositionY" | "avatarZoom"> }) { return <div className={`aspect-square overflow-hidden bg-slate-100 ${className}`}><Image unoptimized width={160} height={160} alt={alt} className="h-full w-full object-cover" src={profile.avatarUrl ?? ""} style={{ objectPosition: `${profile.avatarPositionX}% ${profile.avatarPositionY}%`, transform: `scale(${profile.avatarZoom})`, transformOrigin: `${profile.avatarPositionX}% ${profile.avatarPositionY}%` }} /></div>; }
 function PublicProfilePanel({ busy, draft, onSave, update, visible }: { busy: boolean; draft: Profile; onSave(): Promise<void>; update<K extends keyof Profile>(key: K, value: Profile[K]): void; visible: Set<string> }) {
   const alumni = draft.memberStatus === "alumni";
   const teacher = draft.memberRole === "teacher";

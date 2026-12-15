@@ -592,7 +592,7 @@ function AvatarPreview({
 }) {
   return (
     <div className="mt-3 aspect-[10/13] w-32 overflow-hidden bg-slate-100">
-      <img
+      <Image unoptimized width={160} height={208}
         alt="成员头像预览"
         className="h-full w-full object-cover"
         src={member.avatarUrl ?? ""}

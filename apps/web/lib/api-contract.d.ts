@@ -48,6 +48,7 @@ export type profileUpdateSchema = { "version": number; "nameZh": string; "nameEn
 export type mediaIdSchema = string;
 export type mediaListSchema = { "search"?: string; "status"?: "active" | "recycled"; "category"?: "avatar" | "site" | "device" | "other" };
 export type mediaUploadSchema = { "category"?: "avatar" | "site" | "device" | "other"; "avatarUserId"?: string };
+export type AuthorReviewResponse = { "members": Array<{ "id": string; "nameZh": string; "nameEn": string; "faculty": boolean }>; "evidence": Array<{ "paperId": string; "title": string; "userId": string; "position": number; "authorName": string }> };
 export type MembersResponse = { "users": Array<{ "id": string; "username": string; "displayName": string; [key:string]: unknown }>; [key:string]: unknown };
 export type LoginRequest = { "username": string; "password": string };
 export type ChangePassword = { "currentPassword": string; "newPassword": string };

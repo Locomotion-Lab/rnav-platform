@@ -1,3 +1,4 @@
+import { facultyEvidenceSql } from "./facultyEvidence.js";
 import type { Pool, PoolClient } from "pg";
 import { normalizeOrcid, titleFingerprint } from "./normalizer.js";
 import type { ManagedField, NormalizedScholarlyWork, ScholarlyProfile } from "./types.js";
@@ -21,8 +22,9 @@ export function countAuthorOverlap(candidateAuthors: string[], existingAuthors: 
   const candidates = new Set(candidateAuthors.map(normalizedName).filter(Boolean));
   return existingAuthors.filter((name) => candidates.has(normalizedName(name))).length;
 }
+export class WorkIdentityConflict extends Error {}
 export function resolveStoredWorkMatch<T>(rows: T[]) {
-  if (rows.length > 1) throw new Error("DOI 与 OpenAlex Work ID 命中了不同记录，请人工处理身份冲突");
+  if (rows.length > 1) throw new WorkIdentityConflict("DOI 与 OpenAlex Work ID 命中了不同记录，请人工处理身份冲突");
   return rows[0] ?? null;
 }
 
@@ -78,11 +80,10 @@ export function resolveScholarlyProfileUpdate(current: ScholarlyProfile, input: 
 }
 
 const profileSelect = `SELECT users.id user_id,users.display_name,user_profiles.name_zh,user_profiles.name_en,
-  user_profiles.degree_level,user_profiles.member_status,user_profiles.enrollment_year,user_profiles.graduation_year,
+  user_profiles.degree_level,user_profiles.member_status,
   scholarly.orcid_id,scholarly.openalex_author_id,COALESCE(scholarly.identity_status,'unconfigured') identity_status,
   COALESCE(scholarly.sync_enabled,false) sync_enabled,
-  COALESCE(scholarly.sync_from_year,CASE WHEN user_profiles.degree_level IN ('phd','master','undergrad') AND user_profiles.enrollment_year ~ '^\\d{4}$' THEN user_profiles.enrollment_year::int END) sync_from_year,
-  COALESCE(scholarly.sync_to_year,CASE WHEN user_profiles.member_status='alumni' AND user_profiles.graduation_year ~ '^\\d{4}$' THEN user_profiles.graduation_year::int END) sync_to_year,
+  scholarly.sync_from_year,scholarly.sync_to_year,scholarly.verified_at,
   scholarly.last_sync_status,scholarly.last_sync_message
   FROM users JOIN user_profiles ON user_profiles.user_id=users.id
   LEFT JOIN member_scholarly_profiles scholarly ON scholarly.user_id=users.id`;
@@ -105,7 +106,8 @@ export function createScholarlySyncRepository(pool: Pick<Pool, "query" | "connec
          FROM users JOIN user_profiles p ON p.user_id=users.id
          WHERE users.account_kind='person' ORDER BY p.name_zh, p.name_en, users.id`,
       );
-      return result.rows;
+      const evidence = await pool.query(facultyEvidenceSql);
+      return { members: result.rows, evidence: evidence.rows };
     },
     getProfile: (userId: string) => readProfile(pool, userId),
     async saveProfile(userId: string, input: Partial<ScholarlyProfile>, actorId: string) {

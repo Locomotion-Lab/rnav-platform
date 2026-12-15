@@ -10,6 +10,10 @@ export function coreSchemas(){
   memberStatus:z.enum(['current','alumni']),degrees:z.array(z.enum(degreeOrder)),avatarUrl:z.string().nullable(),
  }).strict();
  const response={
+  AuthorReviewResponse:z.object({
+   members:z.array(z.object({id:z.string().uuid(),nameZh:z.string(),nameEn:z.string(),faculty:z.boolean()})),
+   evidence:z.array(z.object({paperId:z.string(),title:z.string(),userId:z.string().uuid(),position:z.number().int().nonnegative(),authorName:z.string()})),
+  }),
   MembersResponse:z.object({users:z.array(z.object({id:z.string().uuid(),username:z.string(),displayName:z.string()}).passthrough())}).passthrough(),
   LoginRequest:z.object({username:z.string().min(1).max(100),password:z.string().min(1).max(256)}).strict(),
   ChangePassword:z.object({currentPassword:z.string().min(1).max(256),newPassword:z.string().min(1).max(256)}).strict(),
@@ -55,6 +59,7 @@ export function enrichContract(contract:any){
   if(path.includes('/lab-assets/')&&['post','put','patch','delete'].includes(method)&&!path.includes('inventory')&&!path.includes('/usage-requests')&&!path.endsWith('/validate'))operation.responses['2XX']={description:'Versioned mutation result',content:{'application/json':{schema:ref('RevisionResponse')}}};
  }}
  const response=(path:string,method:string,name:string)=>{contract.paths[path][method].responses['200']={description:'Validated core DTO',content:{'application/json':{schema:ref(name)}}};};
+ response('/api/v1/scholarly-sync/author-members','get','AuthorReviewResponse');
  response('/api/v1/users','get','MembersResponse');response('/api/v1/users/directory','get','DirectoryResponse');response('/api/v1/users/{id}/profile','get','ProfileResponse');response('/api/v1/users/{id}/profile','put','ProfileResponse');response('/api/v1/auth/session','get','SessionResponse');response('/api/v1/auth/login','post','SessionResponse');response('/api/v1/profile','get','ProfileResponse');response('/api/v1/profile','put','ProfileResponse');response('/api/v1/lab-assets','get','AssetSnapshot');response('/api/v1/publications/{id}','get','PublicationReview');response('/api/v1/publications/{id}/approve','post','PublicationApproval');
  response('/api/v1/assistant/capabilities','get','AssistantCapabilities');response('/api/v1/assistant/equipment','get','AssistantEquipment');
  contract.paths['/api/v1/media/upload'].post.requestBody={required:true,content:{'multipart/form-data':{schema:{type:'object',required:['file'],properties:{file:{type:'string',format:'binary'},category:{type:'string',enum:media.mediaCategories},avatarUserId:{type:'string',format:'uuid'}},additionalProperties:false}}}};

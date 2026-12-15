@@ -183,3 +183,35 @@ test("manual confirmation still rejects a candidate with a different non-empty O
   const service = identityService({ getAuthor: async () => ({ ...authorCandidate, orcid: "0000-0001-5109-3700" }) });
   await assert.rejects(service.verifyAuthor("member-1", "A1", "actor-1"), (error: unknown) => error instanceof Error && error.message === "所选 OpenAlex 作者与成员 ORCID 不一致");
 });
+
+test("scheduled sync skips only the conflicting work and tolerates missing Crossref metadata", async () => {
+  const { resolveStoredWorkMatch } = await import("./repository.js");
+  const saved: string[] = [];
+  const client = { async query() { return { rows: [{ locked: true }] }; }, release() {} };
+  const repository = {
+    createRun: async () => "run",
+    listSyncProfiles: async () => [{ userId: "teacher", openalexAuthorId: "A1" }],
+    findStoredWork: async (work: typeof normalized) => work.openalexWorkId === "W1" ? resolveStoredWorkMatch([1, 2]) : null,
+    upsertDiscoveredWork: async (work: typeof normalized) => {
+      saved.push(work.openalexWorkId);
+      return { created: true, row: { id: "candidate", decision: "pending" } };
+    },
+    updateMemberSync: async (_: string, status: string) => assert.equal(status, "partial"),
+    finishRun: async () => undefined,
+  };
+  let requests = 0;
+  const service = createScholarlySyncService({
+    pool: { connect: async () => client, query: client.query } as never, repository: repository as never,
+    openAlex: { getWorksByAuthor: async () => [1, 2].map((id) => ({
+      id: `https://openalex.org/W${id}`, title: "Study", type: "article", publication_year: 2026, doi: `10.1234/test${id}`, authorships: [],
+    })) } as never,
+    crossref: { getWorkByDoi: async () => { requests++; throw new ProviderHttpError("Crossref", 404, "missing"); } },
+    enabled: true, providerConfig: { openAlexKeyConfigured: true, crossrefContactConfigured: false },
+  });
+  const result = await service.syncAll(null, true);
+  assert.equal(result.status, "partial");
+  assert.equal(result.failures, 1);
+  assert.match(result.errors[0].message, /W1.*10.1234\/test1/);
+  assert.deepEqual(saved, ["W2"]);
+  assert.equal(requests, 1);
+});

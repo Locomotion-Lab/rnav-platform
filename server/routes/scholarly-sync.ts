@@ -32,7 +32,7 @@ export function createScholarlySyncRouter({ authMiddleware, service, trustProxy 
   router.use("/api/scholarly-sync", authMiddleware, requireLogin, requirePasswordChanged);
   const action = (permission: string, handler: RequestHandler): RequestHandler[] => [requirePermission(permission), sameOrigin, handler];
   router.get("/api/scholarly-sync/author-members", requirePermission("site.content.write"), async (_request, response) => {
-    response.json({ members: await service.listAuthorMembers() });
+    response.json(await service.listAuthorMembers());
   });
 
   router.get("/api/scholarly-sync/members/:userId", requirePermission("site.content.write"), async (request, response, next) => {

@@ -5,7 +5,7 @@ import type { CrossrefClient } from "./providers/crossrefClient.js";
 import { ProviderHttpError } from "./providers/http.js";
 import type { OpenAlexClient } from "./providers/openAlexClient.js";
 import type { OpenAlexStatusMonitor } from "./providers/openAlexStatus.js";
-import type { ScholarlySyncRepository } from "./repository.js";
+import { WorkIdentityConflict, type ScholarlySyncRepository } from "./repository.js";
 import type { ManagedField, NormalizedScholarlyWork } from "./types.js";
 import { createBulkPlan } from "./bulkPlanner.js";
 
@@ -136,29 +136,47 @@ export function createScholarlySyncService(options: {
         summary.membersChecked += 1;
         try {
           const works = await openAlex.getWorksByAuthor(profile.openalexAuthorId!, profile.syncFromYear, profile.syncToYear);
+          const before = summary.failures;
+          let completed = 0;
           for (const openAlexWork of works) {
             summary.worksSeen += 1;
             let normalized = normalizeWork(openAlexWork);
-            const stored = await repository.findStoredWork(normalized);
-            const storedSnapshot = stored?.source_snapshot as { normalized?: { providerUpdatedAt?: string | null }; crossrefEnriched?: boolean } | undefined;
-            const stale = !stored || storedSnapshot?.normalized?.providerUpdatedAt !== normalized.providerUpdatedAt || !storedSnapshot?.crossrefEnriched;
-            let crossrefEnriched = false;
-            let crossrefAttempted = false;
-            if (normalized.doi && stale) {
-              crossrefAttempted = true;
-              try { normalized = normalizeWork(openAlexWork, await crossref.getWorkByDoi(normalized.doi)); crossrefEnriched = true; }
-              catch (error) { summary.failures += 1; summary.errors.push({ memberId: profile.userId, message: cleanError(error) }); }
-            }
-            const mapped = { ...normalized, mappedType: mapPublicationType(normalized.providerType) };
-            const upserted = await repository.upsertDiscoveredWork(mapped, providerHash(normalized), profile.userId);
-            if (upserted.created) summary.candidatesCreated += 1;
-            if (crossrefAttempted) await pool.query("UPDATE scholarly_works SET source_snapshot=jsonb_set(source_snapshot,'{crossrefEnriched}',to_jsonb($2::boolean),true) WHERE id=$1", [upserted.row.id, crossrefEnriched]);
-            if (upserted.row.decision === "accepted" && upserted.row.source_type === "openalex" && upserted.changed) {
-              if (await applyManagedUpdates(String(upserted.row.id), mapped)) summary.worksUpdated += 1;
+            try {
+              const stored = await repository.findStoredWork(normalized);
+              const storedSnapshot = stored?.source_snapshot as { normalized?: { providerUpdatedAt?: string | null }; crossrefEnriched?: boolean } | undefined;
+              const stale = !stored || storedSnapshot?.normalized?.providerUpdatedAt !== normalized.providerUpdatedAt || !storedSnapshot?.crossrefEnriched;
+              let crossrefEnriched = false;
+              let crossrefAttempted = false;
+              if (normalized.doi && stale) {
+                crossrefAttempted = true;
+                try { normalized = normalizeWork(openAlexWork, await crossref.getWorkByDoi(normalized.doi)); crossrefEnriched = true; }
+                catch (error) {
+                  // Crossref does not cover every DOI. Keep OpenAlex data and retry enrichment next run.
+                  if (!(error instanceof ProviderHttpError && error.provider === "Crossref" && error.status === 404)) {
+                    summary.failures += 1;
+                    summary.errors.push({ memberId: profile.userId, message: cleanError(error) });
+                  }
+                }
+              }
+              const mapped = { ...normalized, mappedType: mapPublicationType(normalized.providerType) };
+              const upserted = await repository.upsertDiscoveredWork(mapped, providerHash(normalized), profile.userId);
+              if (upserted.created) summary.candidatesCreated += 1;
+              if (crossrefAttempted) await pool.query("UPDATE scholarly_works SET source_snapshot=jsonb_set(source_snapshot,'{crossrefEnriched}',to_jsonb($2::boolean),true) WHERE id=$1", [upserted.row.id, crossrefEnriched]);
+              if (upserted.row.decision === "accepted" && upserted.row.source_type === "openalex" && upserted.changed) {
+                if (await applyManagedUpdates(String(upserted.row.id), mapped)) summary.worksUpdated += 1;
+              }
+              completed += 1;
+            } catch (error) {
+              if (!(error instanceof WorkIdentityConflict)) throw error;
+              summary.failures += 1;
+              summary.errors.push({ memberId: profile.userId, message: `${normalized.openalexWorkId} · ${normalized.doi ?? "无 DOI"} · ${error.message}` });
             }
           }
-          await repository.updateMemberSync(profile.userId, "success", `已检查 ${works.length} 篇成果`);
-          successfulMembers += 1;
+          const failures = summary.failures - before;
+          const status = failures === 0 ? "success" : completed > 0 ? "partial" : "failed";
+          await repository.updateMemberSync(profile.userId, status,
+            `已处理 ${completed}/${works.length} 篇成果` + (failures ? `，${failures} 项异常。首项：${summary.errors[before].message}` : ""));
+          if (status !== "failed") successfulMembers += 1;
         } catch (error) {
           summary.failures += 1; summary.errors.push({ memberId: profile.userId, message: cleanError(error) });
           await repository.updateMemberSync(profile.userId, "failed", cleanError(error));

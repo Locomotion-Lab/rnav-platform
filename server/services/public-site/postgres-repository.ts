@@ -73,7 +73,8 @@ export function createPostgresPublicSiteRepository(pool: Queryable, {
     SELECT COALESCE(NULLIF(profile.member_slug,''),account.username)
     FROM user_profiles profile JOIN users account ON account.id=profile.user_id
     WHERE profile.user_id=author.member_user_id AND account.account_kind='person' AND profile.public_visible
-      AND profile.public_fields && ARRAY['name_zh','name_en']::text[]
+      AND (('name_zh'=ANY(profile.public_fields) AND btrim(profile.name_zh)<>'')
+        OR ('name_en'=ANY(profile.public_fields) AND btrim(profile.name_en)<>''))
   )`;
   return {
     async getPageContent(key) {
@@ -134,7 +135,7 @@ export function createPostgresPublicSiteRepository(pool: Queryable, {
             AND COALESCE(work.research_item_id,work.source_snapshot->>'mergedIntoResearchItemId') IS NOT NULL`}
         )
         SELECT item.*,
-          COALESCE((SELECT jsonb_agg(jsonb_build_object('name',jsonb_build_object('zh',author.name_zh,'en',author.name_en),'highlight',${filterFaculty ? `${authorMemberSlug} IS NOT NULL` : 'author.highlight'}) ORDER BY author.sort_order,author.id) FROM research_item_authors author WHERE author.research_item_id=item.id),'[]'::jsonb) AS public_authors,
+          COALESCE((SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('name',jsonb_build_object('zh',author.name_zh,'en',author.name_en),'highlight',${filterFaculty ? `${authorMemberSlug} IS NOT NULL, 'slug', ${authorMemberSlug}` : 'author.highlight'})) ORDER BY author.sort_order,author.id) FROM research_item_authors author WHERE author.research_item_id=item.id),'[]'::jsonb) AS public_authors,
           COALESCE((SELECT jsonb_agg(jsonb_build_object('label',jsonb_build_object('zh',link.label_zh,'en',link.label_en),'href',link.href,'icon',link.icon,'variant',COALESCE(link.variant,'')) ORDER BY link.sort_order,link.id) FROM research_item_links link WHERE link.research_item_id=item.id),'[]'::jsonb) AS public_links
         FROM (SELECT DISTINCT id FROM final_ids) final_ids JOIN research_items item ON item.id=final_ids.id
         ${filterFaculty ? "WHERE item.faculty_confirmed" : ""}
