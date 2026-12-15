@@ -95,6 +95,7 @@ function AssetStatus({ asset }: { asset: LabAsset }) {
 }
 
 function AssetDrawer({
+  requests,
   asset,
   busy,
   userId,
@@ -104,6 +105,7 @@ function AssetDrawer({
   onEdit,
   onRequest,
 }: {
+  requests: LabAssetsSnapshot["usageRequests"];
   asset: LabAsset | null;
   busy: boolean;
   userId: string;
@@ -184,7 +186,7 @@ function AssetDrawer({
               type="button"
             >
               {
-                { details: "基本信息", usage: "使用与位置", history: "历史" }[
+                { details: "基本信息", usage: "使用与位置", history: "申请记录" }[
                   item
                 ]
               }
@@ -224,6 +226,11 @@ function AssetDrawer({
                 <dt className="text-slate-500">当前关系</dt>
                 <dd>{assignment(asset)}</dd>
               </dl>
+              <div className="mt-4 flex flex-wrap gap-3">
+                {([["设备说明书", asset.manualUrl], ["语雀使用教程", asset.tutorialUrl]] as const).map(([label, url]) =>
+                  url && /^https:\/\//i.test(url) ? <a key={label} className={secondary} href={url}
+                    target="_blank" rel="noopener noreferrer">{label} ↗</a> : null)}
+              </div>
               <div className="mt-8 border-t border-slate-200 pt-5">
                 <h3 className="font-semibold text-slate-900">申请使用设备</h3>
                 <p className="mt-1 text-sm leading-6 text-slate-500">
@@ -259,9 +266,16 @@ function AssetDrawer({
                     }).format(new Date(asset.updatedAt))
                   : "暂无更新时间"}
               </p>
-              <p className="mt-4 text-xs leading-5 text-slate-500">
-                完整操作记录将在后续审计日志界面中展示。
-              </p>
+              <h3 className="mt-5 font-semibold">{writable ? "设备使用申请" : "我的使用申请"}</h3>
+              {!requests.length && <p className="mt-2 text-sm text-slate-500">暂无可见的申请记录</p>}
+              {requests.map((request) => (
+                <article key={request.id} className="mt-3 border-t border-slate-200 pt-3 text-sm">
+                  <strong>{request.requesterName} · {({pending:"待审批",approved:"已批准",rejected:"已拒绝",cancelled:"已取消"})[request.status]}</strong>
+                  <p>{new Date(request.createdAt).toLocaleString("zh-CN")}</p>
+                  <p className="break-words">{request.reason}</p>
+                  {request.reviewNote && <p className="break-words">审批意见：{request.reviewNote}</p>}
+                </article>
+              ))}
             </div>
           ) : null}
         </div>
@@ -854,6 +868,7 @@ export function AssetWorkbench({
       ) : null}
 
       <AssetDrawer
+        requests={snapshot.usageRequests.filter((request) => request.assetCode === selectedAsset?.code)}
         asset={selectedAsset}
         busy={busy}
         onClose={() => setSelectedAsset(null)}

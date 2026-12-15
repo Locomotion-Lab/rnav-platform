@@ -17,7 +17,7 @@ test("assistant data follows member permissions and omits private asset fields",
     async getSnapshot(actor) {
       assert.equal(actor?.canManage, false);
       return { assets: [{ code: "E1", name: { zh: "设备", en: "Equipment" }, manufacturer: "", model: "",
-        condition: "normal", currentPlatformCode: null, vendorSerial: "secret", borrowerContact: "secret" }] };
+        manualUrl: "https://example.org/manual", tutorialUrl: "https://www.yuque.com/lab/guide", storageLocation: "A03", condition: "normal", currentPlatformCode: null, vendorSerial: "secret", borrowerContact: "secret" }] };
     },
   });
   const app = createApp({ routers: [router], health: { database: async () => true } });
@@ -31,6 +31,8 @@ test("assistant data follows member permissions and omits private asset fields",
     assert.equal((await call("equipment")).status, 401);
     assert.equal((await call("equipment", "alumni")).status, 403);
     const read = await (await call("equipment", "member")).json();
+    assert.equal(assistantEquipmentSchema.parse(read).items[0].tutorialUrl, "https://www.yuque.com/lab/guide");
+    assert.equal(assistantEquipmentSchema.parse(read).items[0].storageLocation, "A03");
     assert.doesNotMatch(JSON.stringify(read), /secret/);
     assert.deepEqual(assistantEquipmentSchema.parse(read).items.map((item) => item.code), ["E1"]);
     for (const [role, canRequestChanges] of [["member", false], ["admin", true]] as const) {

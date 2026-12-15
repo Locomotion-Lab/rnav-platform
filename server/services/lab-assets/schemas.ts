@@ -40,7 +40,18 @@ export const platformSchema = z.object({
   specs:z.array(specSchema).max(200).default([]),publicProfile:platformPublicProfileSchema.default({publicVisible:false,title:{zh:"",en:""},description:{zh:"",en:""},imageAssetId:null,tags:[],componentDisplayMode:"summary",sortOrder:0}),
 }).strict();
 
+export const guideUrl = z.string().trim().max(2048).refine((value) => {
+  if (!value) return true;
+  try {
+    const url = new URL(value);
+    return /^https:\/\//i.test(value) && url.protocol === "https:" && !url.username && !url.password &&
+      !url.search && !/[\\\s]/.test(value);
+  } catch { return false; }
+}, "请使用不含账号、密码和查询参数的 HTTPS 文档链接");
+
 const assetShape = {
+  manualUrl: guideUrl.optional(),
+  tutorialUrl: guideUrl.refine((value) => !value || (URL.canParse(value) && /(^|\.)yuque\.com$/.test(new URL(value).hostname)), "请使用语雀文档链接").optional(),
   code: codeSchema,
   deviceTypeCode: codeSchema,
   model: text(500),

@@ -7,6 +7,7 @@ import type { createLabAssetsService } from "../services/lab-assets/labAssetsSer
 import { assetSchema } from "../services/lab-assets/schemas.js";
 
 const equipmentItem = z.object(assetSchema.shape).pick({
+  manualUrl: true, tutorialUrl: true, storageLocation: true,
   code: true, name: true, manufacturer: true, model: true, condition: true, currentPlatformCode: true,
 });
 export const assistantEquipmentSchema = z.object({ items: z.array(equipmentItem) });
@@ -47,8 +48,8 @@ export function createAssistantRouter(auth: RequestHandler, assets: Pick<ReturnT
     }
     const { assets: items } = await assets.getSnapshot({ id: user.id, canManage: false });
     response.set("Cache-Control", "no-store").json({
-      items: items.map(({ code, name, manufacturer, model, condition, currentPlatformCode }: z.infer<typeof equipmentItem>) => ({
-        code, name, manufacturer, model, condition, currentPlatformCode,
+      items: items.map(({ manualUrl, tutorialUrl, storageLocation, code, name, manufacturer, model, condition, currentPlatformCode }: z.infer<typeof equipmentItem>) => ({
+        manualUrl, tutorialUrl, storageLocation, code, name, manufacturer, model, condition, currentPlatformCode,
       })),
     });
   });

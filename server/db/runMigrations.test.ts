@@ -128,6 +128,7 @@ test("getMigrationFiles returns SQL migrations in lexical order", async () => {
       "046_faculty_publications.sql",
       "047_member_identities.sql",
       "048_media_lifecycle.sql",
+      "049_asset_guides.sql",
     ],
   );
 });

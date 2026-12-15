@@ -1,3 +1,5 @@
+import { createLabAssetsService } from "../../server/services/lab-assets/labAssetsService.js";
+import { assetSchema } from "../../server/services/lab-assets/schemas.js";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -71,6 +73,19 @@ try {
   assert.equal((await database.query("SELECT count(*)::int count FROM session_tokens WHERE user_id=$1", [legacy])).rows[0].count, 0);
   assert.equal((await database.query("SELECT count(*)::int count FROM user_permission_overrides WHERE user_id=$1", [member])).rows[0].count, 1);
   const profiles = createProfileService(database);
+  const lab = createLabAssetsService(database);
+  await database.query("INSERT INTO lab_device_types(code,name) VALUES('smoke-camera','Smoke camera')");
+  const getLab = () => lab.getSnapshot({ id: member, canManage: false });
+  const camera = assetSchema.parse({
+    code: "CAM-1", deviceTypeCode: "smoke-camera", model: "CAM", name: { zh: "相机", en: "Camera" },
+    description: { zh: "", en: "" }, vendorSerial: "", status: "idle", currentPlatformCode: null,
+    assignedUserId: null, borrowerName: "", borrowerContact: "", storageLocation: "A03",
+    publicProfile: { publicVisible: true, title: { zh: "相机", en: "Camera" }, description: { zh: "", en: "" }, imageAssetId: null, sortOrder: 0 },
+  });
+  const guide = "https://www.yuque.com/lab/private-guide";
+  await lab.createAsset({ ...camera, tutorialUrl: guide }, (await getLab()).revision, admin);
+  await lab.updateAsset(camera.code, camera, (await getLab()).revision, admin);
+  assert.equal((await getLab()).assets[0].tutorialUrl, guide);
   const storage = createLocalStorage(join(scratch, "storage"));
   const media = createMediaService(database, storage);
   const publicSite = createPostgresPublicSiteRepository(database);
@@ -167,6 +182,10 @@ try {
   const publishedVersion = join(scratch, "publication");
   await preparePublication(database, storage, publishedVersion);
   const snapshot = await validateBundle(publishedVersion);
+  assert.doesNotMatch(JSON.stringify(snapshot), /private-guide|A03/);
+  assert.match(JSON.stringify(snapshot.pages.facilities), /Camera/);
+  await lab.updateAsset(camera.code, { ...camera, tutorialUrl: "" }, (await getLab()).revision, admin);
+  assert.equal((await getLab()).assets[0].tutorialUrl, "");
   assert.match((snapshot.members.zhangsan as { member: { image: { src: string } } }).member.image.src, /^\/published-media\//);
   const pngResponse = await check(await request(`/media/files/${first.id}`, adminCookie), 200);
   assert.deepEqual(Buffer.from(await pngResponse.arrayBuffer()), png);

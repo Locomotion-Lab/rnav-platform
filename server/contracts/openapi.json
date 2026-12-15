@@ -8393,6 +8393,14 @@
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
         "properties": {
+          "manualUrl": {
+            "type": "string",
+            "maxLength": 2048
+          },
+          "tutorialUrl": {
+            "type": "string",
+            "maxLength": 2048
+          },
           "code": {
             "type": "string",
             "minLength": 1,
@@ -8742,6 +8750,14 @@
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
         "properties": {
+          "manualUrl": {
+            "type": "string",
+            "maxLength": 2048
+          },
+          "tutorialUrl": {
+            "type": "string",
+            "maxLength": 2048
+          },
           "code": {
             "type": "string",
             "minLength": 1,
@@ -12194,6 +12210,14 @@
             "items": {
               "type": "object",
               "properties": {
+                "manualUrl": {
+                  "type": "string",
+                  "maxLength": 2048
+                },
+                "tutorialUrl": {
+                  "type": "string",
+                  "maxLength": 2048
+                },
                 "code": {
                   "type": "string",
                   "minLength": 1,
@@ -13098,6 +13122,26 @@
             "items": {
               "type": "object",
               "properties": {
+                "manualUrl": {
+                  "type": "string",
+                  "maxLength": 2048
+                },
+                "tutorialUrl": {
+                  "type": "string",
+                  "maxLength": 2048
+                },
+                "storageLocation": {
+                  "default": null,
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "maxLength": 500
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
                 "code": {
                   "type": "string",
                   "minLength": 1,

@@ -346,6 +346,8 @@ export function LabAssetsConsole({
         borrowerName: item.status === "lend" ? item.borrowerName : "",
         borrowerContact: item.status === "lend" ? item.borrowerContact : "",
         storageLocation: item.storageLocation,
+        manualUrl: item.manualUrl ?? "",
+        tutorialUrl: item.tutorialUrl ?? "",
         platformRole:item.platformRole,platformSlot:item.platformSlot,platformSortOrder:item.platformSortOrder,mountedAt:item.mountedAt,specs:item.specs,publicProfile:item.publicProfile,
         expectedRevision: snapshot.revision,
       };
@@ -1128,6 +1130,15 @@ export function LabAssetsConsole({
                         value={editor.value.vendorSerial}
                       />
                     </label>
+                    {(["manualUrl", "tutorialUrl"] as const).map((key) => (
+                      <label key={key} className="text-sm font-semibold">
+                        {key === "manualUrl" ? "设备说明书链接" : "语雀使用教程"}
+                        <input type="url" className={`${field} mt-1`} value={editor.value[key] ?? ""}
+                          placeholder={key === "manualUrl" ? "https://…" : "https://www.yuque.com/…"}
+                          onChange={(event) => setEditor({ ...editor, value: { ...editor.value, [key]: event.target.value } })}/>
+                        <span className="text-xs font-normal text-slate-500">仅组内可见，请使用无查询参数的 HTTPS 链接</span>
+                      </label>
+                    ))}
                     <label className="text-sm font-semibold">
                       存放位置
                       <input

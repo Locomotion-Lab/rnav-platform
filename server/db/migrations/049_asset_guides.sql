@@ -1,0 +1,3 @@
+ALTER TABLE lab_assets
+  ADD COLUMN IF NOT EXISTS manual_url text NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS tutorial_url text NOT NULL DEFAULT '';

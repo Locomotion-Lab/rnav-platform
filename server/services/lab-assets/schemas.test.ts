@@ -15,6 +15,11 @@ test("lab assets page content requires a bounded plain JSON object", () => {
 test("asset state fields follow the selected relationship", () => {
   const base = { code: "CAM-1", deviceTypeCode: "camera", model: "D455", name: { zh: "相机", en: "Camera" }, description: { zh: "", en: "" }, vendorSerial: "", currentPlatformCode: null, assignedUserId: null, borrowerName: "", borrowerContact: "", storageLocation: null, expectedRevision: "0" };
   assert.equal(assetRequestSchema.safeParse({ ...base, status: "idle" }).success, true);
+  const withGuide = { ...base, status: "idle", tutorialUrl: "https://www.yuque.com/lab/guide", manualUrl: "https://vendor.example/manual.pdf" };
+  assert.equal(assetRequestSchema.safeParse(withGuide).success, true);
+  for (const tutorialUrl of ["javascript:x", "https://yuque.com.evil.example", "https://user@yuque.com/doc", "https://yuque.com/doc?key=private", "http://yuque.com/doc"]) {
+    assert.equal(assetRequestSchema.safeParse({ ...withGuide, tutorialUrl }).success, false);
+  }
   assert.equal(assetRequestSchema.parse({ ...base, storageLocation: undefined, status: "idle" }).storageLocation, null);
   assert.equal(assetRequestSchema.safeParse({ ...base, status: "mounted" }).success, false);
   assert.equal(assetRequestSchema.safeParse({ ...base, status: "mounted", currentPlatformCode: "DOG-1" }).success, true);
