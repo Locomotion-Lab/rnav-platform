@@ -123,7 +123,7 @@ const itemFields: Allowlist = {
 const directionFields: Allowlist = {
   ...itemFields,
   key: true,
-  topicKey: true,
+  facilityIds: [true],
   capability: localized,
   scenario: localized,
 };
@@ -614,7 +614,7 @@ export function createPublicSiteService(repository: PublicSiteRepository) {
     }
     return result;
   };
-  const resolveDirections = async (providedHome?: PublicRecord): Promise<PublicRecord> => {
+  const resolveDirections = async (providedHome?: PublicRecord, publicFacilities?: PublicRecord[]): Promise<PublicRecord> => {
     const [raw, home] = await Promise.all([
       repository.getPageContent("directions_page"),
       providedHome ? Promise.resolve(providedHome) : page("home", defaults.home),
@@ -627,6 +627,19 @@ export function createPublicSiteService(repository: PublicSiteRepository) {
       resolved.header = { ...object(resolved.header), description: object(home.hero).description };
     }
     if (!object(resolved.hero).image) resolved.hero = { ...object(resolved.hero), image: home.directionsHeroImage ?? null };
+    const areas = array(resolved.directions);
+    if (areas.some((area) => "facilityIds" in area)) {
+      const visible = publicFacilities ?? [
+        ...(await repository.getPublicLabPlatforms?.() ?? []),
+        ...(await repository.getPublicLabAssets?.() ?? []),
+      ];
+      const ids = new Set(visible.map((item) => item.id));
+      for (const area of areas) {
+        if (!("facilityIds" in area)) continue;
+        const requested = Array.isArray(area.facilityIds) ? area.facilityIds : [];
+        area.facilityIds = [...new Set(requested.filter((id: unknown) => typeof id === "string" && ids.has(id)))];
+      }
+    }
     return resolved;
   };
   return {
@@ -672,8 +685,8 @@ export function createPublicSiteService(repository: PublicSiteRepository) {
           repository.getNewsItems(),
           page("contact_page", defaults.contact),
         ]);
-      const directions = await resolveDirections(home);
       const facilities = [...publicPlatforms, ...publicAssets];
+      const directions = await resolveDirections(home, facilities);
       const select = (
         items: PublicRecord[],
         ids: unknown,

@@ -11,7 +11,7 @@ import {
   Media,
   Tag,
 } from "./ui4/Primitives";
-import { flattenFacilities, publishedItems } from "./ui4/content";
+import { facilityHref, flattenFacilities, publishedItems } from "./ui4/content";
 
 export function DirectionsPage({
   directions,
@@ -25,6 +25,7 @@ export function DirectionsPage({
     text = (value: unknown) => getLocalizedText(value, locale);
   const platforms = flattenFacilities(facilities),
     areas = publishedItems<any>(directions.directions ?? []);
+  const byId = new Map(platforms.map((item) => [item.displayKey, item]));
   const scenarios = areas.filter((area) => text(area.scenario) && text(area.scenario) !== text(area.description));
   return (
     <main>
@@ -75,6 +76,15 @@ export function DirectionsPage({
                 </div>
                 {area.capability && (
                   <p className="v41-capability">{text(area.capability)}</p>
+                )}
+                {Array.isArray(area.facilityIds) && area.facilityIds.length > 0 && (
+                  <div className="v41-direction-facilities">
+                    <strong>{zh ? "相关平台与设备" : "Platforms and equipment"}</strong>
+                    {area.facilityIds.map((id: string) => {
+                      const item = byId.get(id);
+                      return item ? <Action key={id} href={facilityHref(item)} secondary>{text(item.title)}</Action> : null;
+                    })}
+                  </div>
                 )}
               </div>
             </article>

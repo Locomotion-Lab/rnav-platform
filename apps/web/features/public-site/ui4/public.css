@@ -1838,3 +1838,23 @@
     padding-block: 42px;
   }
 }
+
+.public-site .v41-direction-facilities {
+  display: grid;
+  gap: 8px;
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid #dde7f1;
+  font-size: 14px;
+}
+.public-site .v41-direction-facilities .v41-button {
+  justify-content: space-between;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding: 8px 12px;
+  height: auto;
+}
+.public-site :is(#featured-platform, [id^="equipment-"]) {
+  scroll-margin-top: 84px;
+}

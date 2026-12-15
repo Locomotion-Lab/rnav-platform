@@ -57,11 +57,12 @@ const render = (
 test("directions link to facilities without a paper library in either language", () => {
   for (const locale of ["zh", "en"] as const) {
     const html = render(DirectionsPage, {
-      directions: { header: { title: bilingual("Directions") }, directions: [{ title: bilingual("SLAM"), description: bilingual("Mapping") }] },
+      directions: { header: { title: bilingual("Directions") }, directions: [{ title: bilingual("SLAM"), facilityIds: ["asset-1", "asset-private"], description: bilingual("Mapping") }] },
       facilities: { facilitySections: [{kind:"asset", items:[{id:"asset-1", title:bilingual("LiDAR")}]}] },
     }, locale);
     assert.match(html, /SLAM/);
-    assert.match(html, /equipment-asset-1/);
+    assert.equal(html.match(/equipment-asset-1/g)?.length, 2);
+    assert.doesNotMatch(html, /asset-private/);
     assert.match(html, /href="\/facilities"/);
     assert.doesNotMatch(html, /href="\/research|representative-work|相关论文|Related publications/);
   }
@@ -158,4 +159,17 @@ test("facility detail renders only selected public fields even if extra internal
     html,
     /SECRET_SERIAL|PRIVATE_STORE|PRIVATE_USER|PRIVATE_VENDOR/,
   );
+});
+
+test("platform overview displays siblings and deep links select the requested record", () => {
+  const html = render(FacilitiesPage, {
+    featuredIds: ["platform-2"],
+    data: { header: {}, facilitySections: [{ kind: "platform", items: [
+      { id: "platform-1", title: bilingual("Robot A") },
+      { id: "platform-2", title: bilingual("Robot B") },
+    ] }] },
+  });
+  assert.match(html, /aria-pressed="false"[^>]*>[\s\S]*?Robot A/);
+  assert.match(html, /aria-pressed="true"[^>]*>[\s\S]*?Robot B/);
+  assert.match(html, /<h2>Robot B<\/h2>/);
 });

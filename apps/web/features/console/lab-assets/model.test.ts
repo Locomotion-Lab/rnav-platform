@@ -11,3 +11,17 @@ test("groups assets by device type and naturally sorts their codes",()=>{const s
 test("groups assets by platform, storage location, and status",()=>{const assets=normalizeLabAssetsSnapshot(rawSnapshot).assets;assert.ok(groupAssets(assets,"platform").some((group)=>group.name==="未分配平台"));assert.ok(groupAssets(assets,"location").some((group)=>group.name==="未填写位置"));assert.ok(groupAssets(assets,"status").some((group)=>group.name==="使用中"));});
 test("write controls and revision updates remain permission and revision based",()=>{assert.equal(canWriteLabAssets(["lab_assets.read"]),false);assert.equal(canWriteLabAssets(["lab_assets.write"]),true);const snapshot=normalizeLabAssetsSnapshot(rawSnapshot);assert.equal(applyRevision(snapshot,"8").revision,"8");assert.equal(snapshot.revision,"7")});
 test("rejects malformed snapshots",()=>{assert.throws(()=>normalizeLabAssetsSnapshot({revision:1,assets:[]}),/数据格式/)});
+
+test("public asset filter follows the publishing rule and searches display names", () => {
+  const [asset] = normalizeLabAssetsSnapshot(rawSnapshot).assets;
+  const visible = { ...asset, condition: "normal" as const, publicProfile: {
+    ...asset.publicProfile, publicVisible: true, title: { zh: "组合导航实验台", en: "Navigation rig" },
+  } };
+  const retired = { ...visible, condition: "retired" as const };
+  const privateAsset = { ...visible, publicProfile: { ...visible.publicProfile, publicVisible: false } };
+  const all = [visible, retired, privateAsset];
+  const filters = { query: "navigation rig", status: "all", platform: "all", location: "all", deviceType: "all" };
+  assert.deepEqual(filterAssets(all, { ...filters, visibility: "eligible" }), [visible]);
+  assert.deepEqual(filterAssets(all, { ...filters, visibility: "hidden" }), [retired, privateAsset]);
+  assert.deepEqual(filterAssets(all, filters), all);
+});

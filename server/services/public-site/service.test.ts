@@ -243,7 +243,7 @@ test("facilities preserves an explicitly empty facilitySections array", async ()
 
 test("facilities uses asset-backed public profiles and suppresses legacy duplicates",async()=>{const repository=new MemoryPublicSiteRepository();repository.publicPlatforms=[{id:"platform-1",category:"robot",categoryLabel:{zh:"机器人",en:"Robots"},title:{zh:"导航平台",en:"Navigation platform"},components:[{role:{zh:"前视",en:"Front"},deviceType:"相机",manufacturer:"Intel",model:"D455",count:1}]}];repository.publicAssets=[{id:"asset-1",category:"lidar",categoryLabel:{zh:"激光雷达",en:"LiDAR"},title:{zh:"核心雷达",en:"Core LiDAR"}}];repository.facilities=[{id:"legacy-1",category:"quadrupeds",title:{zh:"旧设施",en:"Legacy"}}];const facilities=await createPublicSiteService(repository).getFacilities();assert.deepEqual(facilities.facilitySections.map((section:any)=>section.category),["platform:robot","asset:lidar"]);assert.deepEqual(facilities.facilitySections[0].subtitle,{zh:"机器人",en:"Robots"});assert.equal(facilities.facilitySections[0].items[0].components[0].role.zh,"前视");});
 
-test("directions prefers the independent page, falls back to legacy home, and shares homepage authority",async()=>{const repository=new MemoryPublicSiteRepository();repository.pages.set("home",{hero:{description:{zh:"旧简介"}},researchAreas:[{title:{zh:"旧方向"}}],directionsHeroImage:{src:"/legacy.jpg"}});const service=createPublicSiteService(repository);const legacy=await service.getDirections();assert.equal(legacy.directions[0].title.zh,"旧方向");assert.equal(legacy.header.description.zh,"旧简介");assert.equal(legacy.hero.image.src,"/legacy.jpg");repository.pages.set("directions_page",{header:{title:{zh:"新方向"}},hero:{image:{src:"/new.jpg"}},directions:[{key:"new",topicKey:"slam",title:{zh:"新权威"}}]});const current=await service.getDirections(),homepage=await service.getHomepage();assert.equal(current.directions[0].topicKey,"slam");assert.equal(homepage.directions.directions[0].title.zh,"新权威");assert.equal(homepage.home.researchAreas[0].title.zh,"新权威");});
+test("directions prefers the independent page, falls back to legacy home, and shares homepage authority",async()=>{const repository=new MemoryPublicSiteRepository();repository.pages.set("home",{hero:{description:{zh:"旧简介"}},researchAreas:[{title:{zh:"旧方向"}}],directionsHeroImage:{src:"/legacy.jpg"}});const service=createPublicSiteService(repository);const legacy=await service.getDirections();assert.equal(legacy.directions[0].title.zh,"旧方向");assert.equal(legacy.header.description.zh,"旧简介");assert.equal(legacy.hero.image.src,"/legacy.jpg");repository.pages.set("directions_page",{header:{title:{zh:"新方向"}},hero:{image:{src:"/new.jpg"}},directions:[{key:"new",topicKey:"slam",title:{zh:"新权威"}}]});const current=await service.getDirections(),homepage=await service.getHomepage();assert.equal(current.directions[0].topicKey,undefined);assert.equal(homepage.directions.directions[0].title.zh,"新权威");assert.equal(homepage.home.researchAreas[0].title.zh,"新权威");});
 
 test("directions preserves an explicitly empty authoritative collection",async()=>{const repository=new MemoryPublicSiteRepository();repository.pages.set("home",{researchAreas:[{title:{zh:"旧方向"}}]});repository.pages.set("directions_page",{directions:[]});const service=createPublicSiteService(repository);assert.deepEqual((await service.getDirections()).directions,[]);assert.deepEqual((await service.getHomepage()).home.researchAreas,[]);});
 
@@ -378,4 +378,21 @@ test("public payloads sanitize hostile media, document, link, and embed URLs", a
 test('legacy CMS monitor configuration cannot survive the new public export boundary',async()=>{
  const repository=new MemoryPublicSiteRepository();repository.pages.set('home',{compositionOrder:['people','status','contact'],sectionOrder:['members','monitor'],sectionVisibility:{monitor:true,members:true}});
  const home=await createPublicSiteService(repository).getHome();assert.equal('monitor' in home.sectionVisibility,false);assert.equal(home.compositionOrder.includes('status'),false);assert.equal(home.sectionOrder.includes('monitor'),false);
+});
+
+test("directions and homepage share only active public facility references in selection order", async () => {
+  const repo = new MemoryPublicSiteRepository();
+  repo.publicPlatforms = [{ id: "platform-2", title: { en: "Robot" } }];
+  repo.publicAssets = [{ id: "asset-1", title: { en: "Sensor" } }];
+  repo.pages.set("directions_page", { directions: [{ key: "slam", facilityIds: [
+    "asset-1", "asset-private", "platform-2", "asset-1", { secret: "private" }, 42,
+  ] }] });
+  const service = createPublicSiteService(repo);
+  const page = await service.getDirections();
+  assert.deepEqual(page.directions[0].facilityIds, ["asset-1", "platform-2"]);
+  assert.doesNotMatch(JSON.stringify(await service.getHomepage()), /private/);
+  repo.publicAssets = [];
+  assert.deepEqual((await service.getHomepage()).home.researchAreas[0].facilityIds, ["platform-2"]);
+  repo.publicPlatforms = [];
+  assert.deepEqual((await service.getDirections()).directions[0].facilityIds, []);
 });

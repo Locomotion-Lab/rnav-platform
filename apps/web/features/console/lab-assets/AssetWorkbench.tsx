@@ -14,6 +14,7 @@ import {
 import {
   filterAssets,
   groupAssets,
+  eligibleForWebsite,
   type AssetFilters,
   type AssetGroupBy,
   type LabAsset,
@@ -435,7 +436,7 @@ export function AssetWorkbench({
 
   return (
     <div className="mt-6">
-      <div className="grid gap-3 border-y border-slate-200 bg-white py-4 lg:grid-cols-[minmax(14rem,1fr)_repeat(4,minmax(8rem,0.55fr))]">
+      <div className="grid gap-3 border-y border-slate-200 bg-white py-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-[minmax(14rem,1fr)_repeat(5,minmax(8rem,0.55fr))]">
         <label className="text-xs font-semibold text-slate-600">
           搜索
           <input
@@ -505,6 +506,15 @@ export function AssetWorkbench({
                 {item}
               </option>
             ))}
+          </select>
+        </label>
+        <label className="text-xs font-semibold text-slate-600">
+          官网展示设置
+          <select className={`${field} mt-1`} value={filters.visibility ?? "all"}
+            onChange={(event) => updateFilter("visibility", event.target.value)}>
+            <option value="all">全部设备</option>
+            <option value="eligible">纳入下次发布</option>
+            <option value="hidden">不纳入下次发布</option>
           </select>
         </label>
       </div>
@@ -685,6 +695,7 @@ export function AssetWorkbench({
                     >
                       {asset.name.zh || asset.name.en || "未命名设备"}
                     </button>
+                    {eligibleForWebsite(asset) && <span className="ml-2 inline-block rounded bg-cyan-50 px-2 py-0.5 text-xs text-cyan-800">纳入官网</span>}
                   </td>
                   <td className="px-3 py-3 font-mono text-xs text-cyan-800">
                     {asset.code}

@@ -33,7 +33,7 @@ export function FacilitiesPage({
     platforms.find((item) => item.displayKey === selected) ||
     platforms.find((item) => item.displayKey === String(featuredIds[0])) ||
     platforms[0];
-  const overview = sections.filter((section: any) => section.kind !== "asset");
+
   const video = data.video || sections.find((section: any) =>
     (section.items?.length ? section.items : [section]).some((item: any) =>
       item.id
@@ -80,24 +80,21 @@ export function FacilitiesPage({
           eyebrow="PLATFORM OVERVIEW"
         />
         <div className="v41-platform-overview">
-          {overview.map((section: any, index: number) => {
-            const first = section.items?.[0] || section;
-            const match = platforms.find((item) =>
-              first.id
-                ? String(item.id) === String(first.id)
-                : text(item.title) === text(first.title),
-            );
+          {platforms.map((first) => {
             return (
               <button
                 type="button"
-                aria-pressed={featured?.displayKey === match?.displayKey}
-                key={section.category || index}
-                onClick={() => setSelected(match?.displayKey || "")}
+                aria-pressed={featured?.displayKey === first.displayKey}
+                key={first.displayKey}
+                onClick={() => {
+                  setSelected(first.displayKey);
+                  document.getElementById("featured-platform")?.scrollIntoView({ block: "start" });
+                }}
               >
                 <Media image={first.image} alt={text(first.title)} />
                 <div>
                   <h3>
-                    {text(section.subtitle) ||
+                    {text(first.categoryTitle) ||
                       text(first.categoryLabel) ||
                       text(first.title)}
                   </h3>
@@ -178,8 +175,8 @@ export function FacilitiesPage({
           )}
         </div>
       </section>
-      <section className="v41-wrap v41-section v41-pair">
-        <div>
+      {(assets.length > 0 || featured?.components?.length > 0) && <section className={`v41-wrap v41-section ${assets.length && featured?.components?.length ? "v41-pair" : ""}`}>
+        {assets.length > 0 && <div>
           <Heading
             title={zh ? "核心设备" : "Core equipment"}
             eyebrow="CORE EQUIPMENT"
@@ -208,15 +205,8 @@ export function FacilitiesPage({
               </article>
             ))}
           </div>
-          {!assets.length && (
-            <Empty>
-              {zh
-                ? "暂无独立公开的核心设备资料"
-                : "No independently published equipment profiles yet"}
-            </Empty>
-          )}
-        </div>
-        <div>
+        </div>}
+        {featured?.components?.length > 0 && <div>
           <Heading
             title={zh ? "主要配置" : "Core components"}
             eyebrow="CORE COMPONENTS"
@@ -236,15 +226,8 @@ export function FacilitiesPage({
               ),
             )}
           </div>
-          {!featured?.components?.length && (
-            <Empty>
-              {zh
-                ? "此平台尚未公开组件明细"
-                : "Component details are not publicly available for this platform"}
-            </Empty>
-          )}
-        </div>
-      </section>
+        </div>}
+      </section>}
       {(embed || videoUrl) && (
         <section id="platform-video" className="v41-wrap v41-section">
           <Heading
