@@ -14,9 +14,9 @@ RNAV 目前采用腾讯云单节点、双域名、前后端独立运行的架构
 - 控制台管理官网内容、研究方向、成员账号、设备、媒体和发布快照。
 - 论文库、论文同步、采购业务、Monitor 业务已从活动产品中移除。
 - 历史数据库表、历史论文数据、历史 COS 对象和迁移文件暂时保留，等待独立归档方案。
-- 小砺第一版已于 2026-12-15 上线生产（`57bd4e8`），支持只读多源检索问答（语雀 `liesmars-motion.yuque.com` 只读知识库 + 设备与平台台账 + 成员公开资料 + DeepSeek `deepseek-chat`）。
+- 小砺第一版已于 2026-12-15 上线生产（`57bd4e8`），支持只读多源检索问答（语雀 `liesmars-motion.yuque.com` 只读知识库 + 设备与平台台账 + 成员公开资料 + DeepSeek `deepseek-chat`）；同日上线控制台圆角样式与小砺气泡 UI 优化（`ba3b1cc`）。
 
-当前开发分支是 `codex/direction-facilities`，与生产环境 `57bd4e8` 同步（已应用迁移 `049` 和 `050`）。
+当前唯一活跃分支是 `main`，历史阶段分支 `codex/*` 已全部合并归档并清理。生产环境 `/srv/rnav/current` 当前运行 `/srv/rnav/releases/ba3b1cc`（已应用迁移 `049` 和 `050`）。
 
 ## 2. 代码与环境入口
 
@@ -24,9 +24,8 @@ RNAV 目前采用腾讯云单节点、双域名、前后端独立运行的架构
 
 - GitHub 仓库：`Locomotion-Lab/rnav-platform`
 - Monorepo 根目录：`/Users/aaron/Projects/rnav-platform`
-- 当前开发分支：`codex/direction-facilities`
-- 上一阶段分支：`codex/retire-paper-library`
-- 生产发布基线：`57bd4e8`
+- 当前活跃分支：`main`
+- 生产发布基线：`ba3b1cc`
 - 当前开发提交：见 `git log -1`
 - Git 工作区要求：开始工作先执行 `git status -sb`，结束时必须保持工作区干净并推送分支。
 
@@ -153,9 +152,9 @@ lab_assets
 
 当前设备助手接口只读。普通成员必须先通过 `console.access`，再具有设备读取权限。管理员可以获得未来操作工具的资格，但当前 `writeToolsEnabled=false`。任何未来的新增、修改、清理和删除工具都必须由业务 API 重新校验管理员身份、目标权限、输入范围和审计日志，不能让 Agent 直接访问 PostgreSQL。
 
-## 6. 当前开发分支未上线内容
+## 6. 当前未上线内容
 
-当前分支核心功能代码已于 2026-12-15 全部上线至生产基线 `57bd4e8`，暂无未上线业务代码或待执行数据库迁移。
+业务功能代码与数据库迁移（至 `050_asset_lifecycle_closure.sql`）已于 2026-12-15 全部上线至生产基线 `ba3b1cc`（`/srv/rnav/current -> /srv/rnav/releases/ba3b1cc`），当前仅文档同步提交领先于生产发布目录，暂无未上线业务代码或待执行数据库迁移。
 
 ## 7. 生产环境事实与操作边界
 
@@ -212,26 +211,11 @@ sed -n '1,220p' docs/architecture/PROGRESS.md
 
 ## 9. 下一步计划
 
-### P0 设备业务闭环（开发完成，待上线）
-
-- 已完成借用、归还、撤回、审批状态与冲突处理闭环。
-- 已完成维修履历（维修负责人、开始/结束时间、故障描述、处理结果和附件）及媒体生命周期联动。
-- 已完成状态变更与管理员操作可查询审计记录（`GET /api/lab-assets/audit-logs` 与控制台时间线）。
-- 已通过隔离 PostgreSQL 演练验证官网公开投影不包含借用人、申请记录、维修履历和内部审计内容。
-
 ### P1 数据与运维
 
-- 将当前开发分支在隔离数据库完成迁移和跨节点发布演练。
-- 备份 PostgreSQL、媒体和快照并完成隔离恢复。
-- 盘点服务器冗余备份、历史 node_modules 和旧发布目录。
-- 建立异地备份目标、加密传输和定期恢复验证。
-
-### P1 小砺第一版
-
-- 接入语雀只读知识库和标准件文档。
-- 读取设备、平台、成员公开资料和已批准教程。
-- 所有回答附来源页面或内部业务链接。
-- 普通成员只能问答和检索，管理员操作工具先做预览、确认和审计。
+- 备份 PostgreSQL、媒体和快照并建立异地备份目标、加密传输与定期恢复验证。
+- 盘点服务器旧发布目录（`/srv/rnav/releases/*`）、冗余备份、历史 `/srv/rnav` 旧仓库与无用 `node_modules`。
+- 规划历史采购、监控、论文数据表及 COS 对象的归档与清理方案（需先盘点、备份与单独授权）。
 
 ### P2 云服务器远程使用
 
@@ -239,10 +223,13 @@ sed -n '1,220p' docs/architecture/PROGRESS.md
 - 设计成员可见资源、申请审批、运行记录和安全边界。
 - 单独的远程执行服务不直接复用数据库超级权限。
 
+### P2 小砺后续演进
+
+- 在现有只读多源检索（语雀 + 设备/平台 + 成员公开资料 + DeepSeek）基础上，若引入管理员写操作工具，必须先做预览、二次确认、业务 API 权限复核与审计日志。
+
 ## 10. 风险和当前阻塞
 
-- `049_asset_guides` 与 `050_asset_lifecycle_closure` 尚未在生产应用，设备新字段与维修履历在生产上不可用。
-- 公开设备目前数量有限，关联功能需要管理员先建立公开资料并发布快照。
+- 公开设备目前数量有限，研究方向关联功能需要管理员先建立公开资料并发布快照。
 - PostgreSQL 客户端仍有已知并发查询弃用提示，升级 pg 版本前应单独处理。
 - 历史采购、监控、论文表和 COS 对象仍占用存储，不能因为业务下线就直接删除。
 - 异地备份目标尚未确定，因此只完成本地备份与恢复脚本，未执行远端写入。
@@ -261,6 +248,15 @@ sed -n '1,220p' docs/architecture/PROGRESS.md
 - 未完成或风险：
 - 下一步：
 ```
+
+### 2026-12-15 main / 分支归并与三端同步
+
+- 完成：将 `main` 快进更新至最新提交 `ba3b1cc` 并切换为唯一活跃分支；清理本地与 GitHub 上 9 个已完全合并的历史 `codex/*` 阶段分支；同步更新云服务器 `/srv/rnav_platform` 远端地址（`Locomotion-Lab/rnav-platform.git`）并快进拉取 `main` 与清理过期远端跟踪分支。
+- 代码和文档：更新 `docs/PROJECT_STATUS.md` 与 `docs/architecture/PROGRESS.md`，校准生产基线（`ba3b1cc`）、活跃分支（`main`）及已上线状态。
+- 验证：确认本地、GitHub 与云服务器 `/srv/rnav_platform` 均仅保留 `main` 且提交一致；只读复核生产 `/srv/rnav/current` 指向 `/srv/rnav/releases/ba3b1cc` 且 `rnav-backend.service` / `rnav-web.service` 均为 `active`。
+- 生产操作：未改动生产运行目录 `/srv/rnav/current`、数据库、环境文件或运行中服务；仅同步空闲源码仓库 `/srv/rnav_platform` 至 `main`。
+- 未完成或风险：服务器旧发布目录与历史仓库 `/srv/rnav/.git` 保持原样，留待后续运维盘点后按方案清理。
+- 下一步：P1 数据备份与服务器冗余清理，P2 云服务器远程使用。
 
 ### 2026-12-15 codex/direction-facilities / 小砺第一版上线 57bd4e8
 

@@ -38,4 +38,9 @@ Phase 1 审计、Phase 2 功能精简与前后端分离、Phase 3 隔离双节�
 - 多源只读检索：新增语雀只读客户端（默认 `liesmars-motion.yuque.com`，自动过滤 `/qnec8z/` 个人工作区，通过 `YUQUE_TOKEN` 环境变量鉴权）、设备与平台台账检索（复用 `lab_assets.read`/`write` 权限且不含隐私字段）、成员公开资料检索；所有回答均附站内业务链接或语雀原文链接。
 - DeepSeek 接入：精简移除 Vertex AI / Google AI Studio 配置，仅保留 `server/services/assistant/llmClient.ts`（`DEEPSEEK_API_KEY`、`DEEPSEEK_BASE_URL`、`DEEPSEEK_MODEL`）；未配置 Key 或模型异常时自动降级为只读检索摘要模式。
 - 控制台界面与路由：新增 `POST /api/assistant/chat`、`GET /api/assistant/yuque/search`、BFF 代理 `/api/assistant/[[...path]]` 与 `/console/assistant` 对话工作台。
-- 验证：全量测试 367 项（81 + 266 + 6 + 14）、Build、Lint、OpenAPI 契约检查、`liesmars-motion.yuque.com` 实测检索及 DeepSeek 连通测试通过。2026-12-15 已上线生产 `57bd4e8`（生产 `/etc/rnav/backend.env` 已配置 `YUQUE_TOKEN` 与 `DEEPSEEK_API_KEY`，热检查与服务日志正常）。
+- 验证：全量测试 367 项（81 + 266 + 6 + 14）、Build、Lint、OpenAPI 契约检查、`liesmars-motion.yuque.com` 实测检索及 DeepSeek 连通测试通过。2026-12-15 已上线生产 `57bd4e8`（生产 `/etc/rnav/backend.env` 已配置 `YUQUE_TOKEN` 与 `DEEPSEEK_API_KEY`，热检查与服务日志正常）；同日上线控制台圆角样式与小砺气泡 UI 优化 `ba3b1cc`。
+
+## 2026-12-15 主干分支整理与三端同步（`main`）
+
+- 将 `main` 快进合并至 `ba3b1cc` 并切换为后续唯一活跃开发分支，清理本地与 GitHub 上已完全合并的 9 个历史 `codex/*` 分支。
+- 同步云服务器 `/srv/rnav_platform` 仓库远端地址至 `Locomotion-Lab/rnav-platform.git` 并快进至 `main`；生产 `/srv/rnav/current` 保持运行 `/srv/rnav/releases/ba3b1cc` 不变。
