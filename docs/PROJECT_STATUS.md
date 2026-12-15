@@ -14,9 +14,9 @@ RNAV 目前采用腾讯云单节点、双域名、前后端独立运行的架构
 - 控制台管理官网内容、研究方向、成员账号、设备、媒体和发布快照。
 - 论文库、论文同步、采购业务、Monitor 业务已从活动产品中移除。
 - 历史数据库表、历史论文数据、历史 COS 对象和迁移文件暂时保留，等待独立归档方案。
-- 小砺第一版已在开发分支实现只读多源检索问答（语雀 `liesmars-motion.yuque.com` 只读知识库 + 设备与平台台账 + 成员公开资料 + DeepSeek 接入与检索摘要降级），待配置 `DEEPSEEK_API_KEY` 后一并上线。
+- 小砺第一版已于 2026-12-15 上线生产（`57bd4e8`），支持只读多源检索问答（语雀 `liesmars-motion.yuque.com` 只读知识库 + 设备与平台台账 + 成员公开资料 + DeepSeek `deepseek-chat`）。
 
-当前开发分支是 `codex/direction-facilities`。生产环境已于 2026-12-15 升级至 `1846fb3`（含研究方向关联、设备公开筛选、说明书与语雀教程链接、申请记录、借还闭环、维修履历和审计查询，已应用迁移 `049` 和 `050`）。本分支新增的小砺第一版改动尚未上线。
+当前开发分支是 `codex/direction-facilities`，与生产环境 `57bd4e8` 同步（已应用迁移 `049` 和 `050`）。
 
 ## 2. 代码与环境入口
 
@@ -26,7 +26,7 @@ RNAV 目前采用腾讯云单节点、双域名、前后端独立运行的架构
 - Monorepo 根目录：`/Users/aaron/Projects/rnav-platform`
 - 当前开发分支：`codex/direction-facilities`
 - 上一阶段分支：`codex/retire-paper-library`
-- 生产发布基线：`1846fb3`
+- 生产发布基线：`57bd4e8`
 - 当前开发提交：见 `git log -1`
 - Git 工作区要求：开始工作先执行 `git status -sb`，结束时必须保持工作区干净并推送分支。
 
@@ -112,7 +112,7 @@ npx tsx scripts/ops/smoke-member-directory.ts
 | 设备申请记录与借还闭环 | 已上线 | `050_asset_lifecycle_closure.sql`, `labAssetsService.ts`, `AssetWorkbench.tsx` |
 | 设备维修履历与附件 | 已上线 | `050_asset_lifecycle_closure.sql`, `AssetMaintenancePanel.tsx` |
 | 设备状态变更与操作审计查询 | 已上线 | `GET /api/lab-assets/audit-logs`, `AssetAuditPanel.tsx` |
-| 小砺第一版（语雀 + 设备 + DeepSeek） | 开发完成，待上线 | `server/services/assistant/*`, `AssistantConsole.tsx` |
+| 小砺第一版（语雀 + 设备 + DeepSeek） | 已上线 | `server/services/assistant/*`, `AssistantConsole.tsx` |
 
 ### 已移除的活动模块
 
@@ -155,14 +155,7 @@ lab_assets
 
 ## 6. 当前开发分支未上线内容
 
-当前 `codex/direction-facilities` 分支包含以下待上线变更（无需数据库迁移）：
-
-1. 语雀只读客户端 `server/services/assistant/yuqueClient.ts`：通过环境变量 `YUQUE_TOKEN` 接入 `liesmars-motion.yuque.com`，默认过滤个人工作区前缀 `/qnec8z/`，支持文档搜索与正文摘录。
-2. DeepSeek 客户端 `server/services/assistant/llmClient.ts`：基于 `DEEPSEEK_API_KEY`、`DEEPSEEK_BASE_URL`（默认 `https://api.deepseek.com/v1`）、`DEEPSEEK_MODEL`（默认 `deepseek-chat`）调用 DeepSeek Chat Completions；未配置 API Key 时自动降级为只读检索摘要模式。
-3. 小砺编排服务与路由：`POST /api/assistant/chat`、`GET /api/assistant/yuque/search`，整合语雀文档、设备与平台台账（按 `lab_assets.read`/`write` 权限隔离）、成员公开资料，回答附来源链接并写入 `assistant.query` 审计日志。
-4. 控制台页面 `/console/assistant` 与 BFF 代理 `/api/assistant/[[...path]]`。
-
-上线前在 `/etc/rnav/backend.env` 中配置 `YUQUE_TOKEN` 与 `DEEPSEEK_API_KEY` 即可启用完整大模型问答，严禁将凭证写入 Git。
+当前分支核心功能代码已于 2026-12-15 全部上线至生产基线 `57bd4e8`，暂无未上线业务代码或待执行数据库迁移。
 
 ## 7. 生产环境事实与操作边界
 
@@ -268,6 +261,13 @@ sed -n '1,220p' docs/architecture/PROGRESS.md
 - 未完成或风险：
 - 下一步：
 ```
+
+### 2026-12-15 codex/direction-facilities / 小砺第一版上线 57bd4e8
+
+- 完成：精简小砺模型接入为 DeepSeek（移除 Vertex AI / Google AI Studio 冗余代码），在生产 `/etc/rnav/backend.env` 安全写入 `YUQUE_*` 与 `DEEPSEEK_*` 环境变量（原文件备份于 `/var/backups/rnav-release-1846fb3/backend.env.pre-xiaoli`），构建并切换 `/srv/rnav/current` 至 `57bd4e8`，重启 `rnav-backend.service` 与 `rnav-web.service`。
+- 验证：全量测试 367 项通过，DeepSeek 实测连通通过，生产热检查官网 200、控制台登录 200、`/api/assistant/capabilities` 匿名 401、`/api/assistant/chat` 匿名 403、`/api/health` 200，服务日志无报错。
+- 生产操作：已获明确授权完成 `57bd4e8` 上线与服务端环境变量配置（无数据库迁移）。
+- 下一步：P2 云服务器远程使用、历史数据归档与定期备份策略。
 
 ### 2026-12-15 codex/direction-facilities / 生产上线 1846fb3 & 小砺第一版开发
 
