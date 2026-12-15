@@ -31,7 +31,7 @@ export function FacilitiesPage({
   const [selected, setSelected] = useState("");
   const featured: any =
     platforms.find((item) => item.displayKey === selected) ||
-    platforms.find((item) => String(item.id) === String(featuredIds[0])) ||
+    platforms.find((item) => item.displayKey === String(featuredIds[0])) ||
     platforms[0];
   const overview = sections.filter((section: any) => section.kind !== "asset");
   const video = data.video || sections.find((section: any) =>
@@ -112,7 +112,7 @@ export function FacilitiesPage({
           <Empty>{zh ? "暂无公开平台" : "No public platforms yet"}</Empty>
         )}
       </section>
-      <section className="v41-band">
+      <section id="featured-platform" className="v41-band">
         <div className="v41-wrap v41-section">
           <Heading
             title={zh ? "重点平台展示" : "Featured platform"}
@@ -186,7 +186,7 @@ export function FacilitiesPage({
           />
           <div className="v41-equipment-grid">
             {assets.map((item) => (
-              <article key={item.displayKey}>
+              <article key={item.displayKey} id={`equipment-${item.displayKey}`}>
                 <Media image={item.image} alt={text(item.title)} />
                 <h3>{text(item.title)}</h3>
                 <p>{text(item.description)}</p>

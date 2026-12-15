@@ -33,17 +33,7 @@ test("aggregate traversal budget rejects multiplicative collection payloads", ()
     id: `paper-${itemIndex}`,
     keywords: Array.from({ length: 100 }, (_, keywordIndex) => ({ en: `keyword-${keywordIndex}` }))
   }));
-  assert.equal(collectionRequestSchemas.research.safeParse({ expectedUpdatedAt: "0", items }).success, false);
-});
-
-test("research collections validate identifiers and preserve supported fields", () => {
-  const parsed = collectionRequestSchemas.research.safeParse({
-    expectedUpdatedAt: "3",
-    items: [{ id: "paper-1", title: { zh: "论文", en: "Paper" }, year: 2026, authors: [{ name: { en: "Alice" }, highlight: true }] }]
-  });
-  assert.equal(parsed.success, true);
-  assert.deepEqual(parsed.success && parsed.data.items[0].authors?.[0].highlight, true);
-  assert.equal(collectionRequestSchemas.research.safeParse({ expectedUpdatedAt: "3", items: [{ title: { en: "Missing id" } }] }).success, false);
+  assert.equal(collectionRequestSchemas.news.safeParse({ expectedUpdatedAt: "0", items }).success, false);
 });
 
 test("facility ids are optional positive bigint decimals and never accepted then discarded", () => {
@@ -56,28 +46,20 @@ test("facility ids are optional positive bigint decimals and never accepted then
 
 test("collection fields validate UUIDs, core types, and bounded localized values", () => {
   const validAssetId = "00000000-0000-4000-8000-000000000001";
-  assert.equal(collectionRequestSchemas.research.safeParse({
+  assert.equal(collectionRequestSchemas.news.safeParse({
     expectedUpdatedAt: "0",
     items: [{
-      id: "paper-1", sortOrder: 1, title: { zh: "论文", en: "Paper" }, year: "",
+      id: "paper-1", sortOrder: 1, title: { zh: "论文", en: "Paper" }, featured: false,
       image: { assetId: validAssetId, src: "/paper.jpg", alt: "Paper", dataAlt: "Paper" },
-      pdf: { assetId: null, src: "/paper.pdf", label: { en: "PDF" } },
-      keywords: [{ en: "Navigation" }], authors: [{ name: { en: "Alice" }, highlight: true }],
-      links: [{ label: { en: "Project" }, href: "/paper", icon: "link", variant: "primary" }]
     }]
   }).success, true);
-  assert.equal(collectionRequestSchemas.research.safeParse({ expectedUpdatedAt: "0", items: [{ id: "paper-1", image: { assetId: "not-a-uuid", src: "/paper.jpg" } }] }).success, false);
+  assert.equal(collectionRequestSchemas.news.safeParse({ expectedUpdatedAt: "0", items: [{ id: "paper-1", image: { assetId: "not-a-uuid", src: "/paper.jpg" } }] }).success, false);
   assert.equal(collectionRequestSchemas.news.safeParse({ expectedUpdatedAt: "0", items: [{ id: "news-1", featured: "yes" }] }).success, false);
   assert.equal(collectionRequestSchemas.facility.safeParse({ expectedUpdatedAt: "0", items: [{ id: "1", category: "quadrupeds", title: { en: "x".repeat(20_001) } }] }).success, false);
-  assert.equal(collectionRequestSchemas.research.safeParse({ expectedUpdatedAt: "0", items: [{ id: "paper-1", image: { src: 42 } }] }).success, false);
-  assert.equal(collectionRequestSchemas.research.safeParse({ expectedUpdatedAt: "0", items: [{ id: "paper-1", pdf: { src: false } }] }).success, false);
+  assert.equal(collectionRequestSchemas.news.safeParse({ expectedUpdatedAt: "0", items: [{ id: "paper-1", image: { src: 42 } }] }).success, false);
 });
 
-test("research, team, and news schemas preserve link variants", () => {
-  const research = collectionRequestSchemas.research.parse({
-    expectedUpdatedAt: "0",
-    items: [{ id: "paper-1", links: [{ href: "/paper", variant: "primary" }] }]
-  });
+test("team and news schemas preserve link variants", () => {
   const team = collectionRequestSchemas.team.parse({
     expectedUpdatedAt: "0",
     items: [{ slug: "alice", group: "phd", links: [{ href: "/alice", variant: "subtle" }] }]
@@ -87,7 +69,6 @@ test("research, team, and news schemas preserve link variants", () => {
     items: [{ id: "news-1", link: { href: "/news", variant: "secondary" } }]
   });
 
-  assert.equal(research.items[0].links?.[0].variant, "primary");
   assert.equal(team.items[0].links?.[0].variant, "subtle");
   assert.equal(news.items[0].link?.variant, "secondary");
 });
@@ -118,7 +99,7 @@ test("team collections use the public group allowlist and preserve legacy member
 });
 
 test("collection identifiers and team slugs must be unique", () => {
-  for (const key of ["research", "news", "facility"] as const) {
+  for (const key of ["news", "facility"] as const) {
     const item = key === "facility" ? { id: "1", category: "quadrupeds" } : { id: "same" };
     const parsed = collectionRequestSchemas[key].safeParse({ expectedUpdatedAt: "0", items: [item, item] });
     assert.equal(parsed.success, false, key);
@@ -138,7 +119,6 @@ test("collection identifiers and team slugs must be unique", () => {
 });
 
 test("unsupported child IDs are rejected consistently", () => {
-  assert.equal(collectionRequestSchemas.research.safeParse({ expectedUpdatedAt: "0", items: [{ id: "paper-1", keywords: [{ id: "keyword-1", en: "Navigation" }] }] }).success, false);
   assert.equal(collectionRequestSchemas.team.safeParse({ expectedUpdatedAt: "0", items: [{ slug: "alice", group: "phd", links: [{ id: "link-1", href: "/alice" }] }] }).success, false);
   assert.equal(collectionRequestSchemas.facility.safeParse({ expectedUpdatedAt: "0", items: [{ id: "1", category: "quadrupeds", specs: [{ id: "spec-1", value: { en: "Fast" } }] }] }).success, false);
 });

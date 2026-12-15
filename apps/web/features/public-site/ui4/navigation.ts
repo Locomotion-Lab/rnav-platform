@@ -6,11 +6,6 @@ export const publicNavigation = [
     href: "/directions",
   },
   {
-    key: "research",
-    label: { zh: "论文成果", en: "Publications" },
-    href: "/research",
-  },
-  {
     key: "facilities",
     label: { zh: "实验平台", en: "Facilities" },
     href: "/facilities",

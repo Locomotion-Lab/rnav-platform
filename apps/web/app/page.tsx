@@ -9,7 +9,6 @@ import {
   facilitiesFallback,
   homeFallback,
   newsFallback,
-  researchFallback,
   teamFallback,
 } from "@/features/public-site/fallbacks";
 import { publicMetadata } from "@/lib/publicMetadata";
@@ -22,7 +21,6 @@ export default async function Page() {
     bootstrapPromise,
     getPublicData("homepage", {
       home: homeFallback,
-      research: researchFallback,
       facilities: facilitiesFallback,
       team: teamFallback,
       news: newsFallback,

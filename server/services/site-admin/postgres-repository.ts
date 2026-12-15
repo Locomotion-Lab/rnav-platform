@@ -3,7 +3,6 @@ import { createPostgresPublicSiteRepository } from "../public-site/postgres-repo
 import { pageKeys, type ContactItems, type PageKey, type SiteRecord } from "./schemas.js";
 import type { PublicSiteRepository } from "../public-site/service.js";
 import type { SiteAdminRepository, SiteAdminSnapshot } from "./service.js";
-import { replaceResearchItemCollection } from "../research/researchItemRepository.js";
 
 type Queryable = Pick<Pool, "query">;
 type TransactionPool = Pick<Pool, "connect" | "query">;
@@ -127,7 +126,7 @@ export function createPostgresSiteAdminRepository(
   dependencies: { publicRepositoryFactory?: (queryable: Queryable) => PublicSiteRepository } = {}
 ): SiteAdminRepository {
   const publicRepositoryFactory = dependencies.publicRepositoryFactory ??
-    ((client: Queryable) => createPostgresPublicSiteRepository(client, { editing: true }));
+    ((client: Queryable) => createPostgresPublicSiteRepository(client));
 
   const replaceSimpleCollection = (
     moduleKey: string,
@@ -151,12 +150,12 @@ export function createPostgresSiteAdminRepository(
       try {
         await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
         const publicRepository = publicRepositoryFactory(client);
-        const [pageRows, revisions, researchItems, newsItems, facilityItems, contactItems] = await Promise.all([
+        const [pageRows, revisions, newsItems, facilityItems, contactItems] = await Promise.all([
           client.query<{ page_key: string; content_json: unknown }>(
             "SELECT page_key, content_json FROM page_content WHERE page_key = ANY($1::text[])", [pageKeys]
           ),
           getRevisions(client),
-          publicRepository.getResearchItems(), publicRepository.getNewsItems(),
+          publicRepository.getNewsItems(),
           publicRepository.getFacilityItems(), publicRepository.getContactItems()
         ]);
         const storedPages = new Map(pageRows.rows.map((row) => [row.page_key, row.content_json]));
@@ -165,7 +164,6 @@ export function createPostgresSiteAdminRepository(
         }]));
         const snapshot = {
           pages,
-          researchItems: { items: normalizeSnapshotAssets(researchItems) as SiteRecord[], updatedAt: revisions.get("research-items") ?? "0" },
           newsItems: { items: normalizeSnapshotAssets(newsItems) as SiteRecord[], updatedAt: revisions.get("news-items") ?? "0" },
           facilityItems: { items: normalizeSnapshotAssets(facilityItems) as SiteRecord[], updatedAt: revisions.get("facility-items") ?? "0" },
           contactItems: { items: contactItems, updatedAt: revisions.get("contact-items") ?? "0" }
@@ -202,11 +200,6 @@ export function createPostgresSiteAdminRepository(
       });
     },
 
-    replaceResearchItems(items, expected, actorId) {
-      return inReplacementTransaction(pool, { moduleKey: "research-items", actorId, action: "site.research.replace", targetType: "research_items", expected, count: items.length }, async (client) => {
-        await replaceResearchItemCollection(client, items, actorId);
-      });
-    },
 
     replaceNewsItems: replaceSimpleCollection("news-items", "news_items",
       `INSERT INTO news_items (id, sort_order, date_zh, date_en, badge_zh, badge_en, badge_tone, category_zh, category_en, title_zh, title_en, description_zh, description_en, excerpt_zh, excerpt_en, featured, image_asset_id, image_src, image_alt, image_data_alt, link_label_zh, link_label_en, link_href, link_icon, link_variant, updated_at)

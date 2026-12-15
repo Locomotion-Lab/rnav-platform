@@ -28,16 +28,9 @@ import { createStorage } from "./services/storage/provider.js";
 import { createMediaService } from "./services/media/mediaService.js";
 import { createMediaRouter } from "./routes/media.js";
 import { createSettingsService } from "./services/settings/settingsService.js";
-import { createScholarlySyncSettingsService } from "./services/settings/scholarlySyncSettingsService.js";
 import { createSettingsRouter } from "./routes/settings.js";
 import { createNotificationService } from "./services/notifications/notificationService.js";
 import { createNotificationsRouter } from "./routes/notifications.js";
-import { createScholarlySyncRepository } from "./services/scholarly-sync/repository.js";
-import { createOpenAlexClient } from "./services/scholarly-sync/providers/openAlexClient.js";
-import { createCrossrefClient } from "./services/scholarly-sync/providers/crossrefClient.js";
-import { createScholarlySyncService } from "./services/scholarly-sync/service.js";
-import { createScholarlySyncRouter } from "./routes/scholarly-sync.js";
-import { createOpenAlexStatusMonitor } from "./services/scholarly-sync/providers/openAlexStatus.js";
 
 const env = loadEnv();
 const pool = new pg.Pool({ connectionString: env.databaseUrl });
@@ -46,27 +39,6 @@ const authRepository = createPostgresAuthRepository(pool); const authMiddleware 
 const publicService = createPublicSiteService(createPostgresPublicSiteRepository(pool));
 const siteAdminService = createSiteAdminService(createPostgresSiteAdminRepository(pool));
 const profileService = createProfileService(pool);
-const scholarlySyncSettingsService = createScholarlySyncSettingsService(pool, {
-  encryptionSecret: env.sessionSecret,
-  fallbacks: {
-    enabled: env.scholarlySyncEnabled,
-    openAlexApiKey: env.openAlexApiKey,
-    crossrefContactEmail: env.scholarlySyncContactEmail,
-  },
-});
-const openAlexStatus = createOpenAlexStatusMonitor(Boolean(env.openAlexApiKey));
-const scholarlySyncService = createScholarlySyncService({
-  pool,
-  repository: createScholarlySyncRepository(pool),
-  openAlex: createOpenAlexClient({ baseUrl: env.scholarlySyncOpenAlexBaseUrl, apiKey: async () => (await scholarlySyncSettingsService.getRuntimeConfig()).openAlexApiKey, onObservation: openAlexStatus.observe }),
-  crossref: createCrossrefClient({ baseUrl: env.scholarlySyncCrossrefBaseUrl, contactEmail: async () => (await scholarlySyncSettingsService.getRuntimeConfig()).crossrefContactEmail }),
-  enabled: async () => (await scholarlySyncSettingsService.getRuntimeConfig()).enabled,
-  providerConfig: async () => {
-    const config = await scholarlySyncSettingsService.getRuntimeConfig();
-    return { openAlexKeyConfigured: Boolean(config.openAlexApiKey), crossrefContactConfigured: Boolean(config.crossrefContactEmail) };
-  },
-  openAlexStatus,
-});
 const labAssets = createLabAssetsService(pool);
 const app = createApp({
   gatewayToken: env.gatewayToken, writeEnabled:env.writeEnabled,
@@ -79,9 +51,8 @@ const app = createApp({
     createProfileRouter({ authMiddleware, service: profileService, trustProxy: true }),
     createUsersRouter({ authMiddleware, service: createUserAdminService(pool), profileService, trustProxy: true }),
     createMediaRouter({ authMiddleware, service: createMediaService(pool, createStorage(env)), trustProxy: true, maxBytes: env.mediaMaxUploadBytes, publicBaseUrl: env.cosPublicBaseUrl ?? `${env.publicBaseUrl}/media`, pathPrefix: env.cosPathPrefix }),
-    createSettingsRouter({ authMiddleware, service: createSettingsService(pool), scholarlySettings: scholarlySyncSettingsService, scholarlySync: scholarlySyncService, trustProxy: true }),
+    createSettingsRouter({ authMiddleware, service: createSettingsService(pool), trustProxy: true }),
     createNotificationsRouter({ authMiddleware, service: createNotificationService(pool), trustProxy: true }),
-    createScholarlySyncRouter({ authMiddleware, service: scholarlySyncService, trustProxy: true }),
     createConsoleRouter({ authMiddleware, dashboardService: createConsoleDashboardService(pool) }), createPublicRouter({ service: publicService }),
     createSiteAdminRouter({ authMiddleware, service: siteAdminService, trustProxy: true }),
     createLabAssetsRouter({ authMiddleware, service: labAssets, trustProxy: true }),

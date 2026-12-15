@@ -26,8 +26,8 @@ registerHooks({
     return nextLoad(url, context);
   },
 });
-const { ResearchPage } =
-  await import("../../apps/web/features/public-site/ResearchPage");
+const { DirectionsPage } =
+  await import("../../apps/web/features/public-site/DirectionsPage");
 const { NewsPage } =
   await import("../../apps/web/features/public-site/NewsPage");
 const { FacilitiesPage } =
@@ -54,38 +54,16 @@ const render = (
     ),
   );
 
-test("formal publications render in both languages and topic links constrain results", () => {
-  const publications = [
-    {
-      id: "one",
-      title: bilingual("Learning from a Single Example"),
-      authors: [{ name: bilingual("Author One") }],
-      year: "2026",
-      topic: "slam",
-      type: "conference",
-      pdf: { src: "javascript:alert(1)", label: bilingual("PDF") },
-    },
-    {
-      id: "two",
-      title: bilingual("Cooperative navigation"),
-      authors: [{ name: bilingual("Author Two") }],
-      year: "2025",
-      topic: "multi-robot",
-      type: "journal",
-    },
-  ];
+test("directions link to facilities without a paper library in either language", () => {
   for (const locale of ["zh", "en"] as const) {
-    const html = render(
-      ResearchPage,
-      {
-        data: { publications, topicOrder: ["slam", "multi-robot"] },
-        initialTopic: "slam",
-      },
-      locale,
-    );
-    assert.match(html, /Learning from a Single Example/);
-    assert.doesNotMatch(html, /Cooperative navigation|javascript:|alert\(1\)/);
-    assert.match(html, /v41-publications-layout/);
+    const html = render(DirectionsPage, {
+      directions: { header: { title: bilingual("Directions") }, directions: [{ title: bilingual("SLAM"), description: bilingual("Mapping") }] },
+      facilities: { facilitySections: [{kind:"asset", items:[{id:"asset-1", title:bilingual("LiDAR")}]}] },
+    }, locale);
+    assert.match(html, /SLAM/);
+    assert.match(html, /equipment-asset-1/);
+    assert.match(html, /href="\/facilities"/);
+    assert.doesNotMatch(html, /href="\/research|representative-work|相关论文|Related publications/);
   }
 });
 

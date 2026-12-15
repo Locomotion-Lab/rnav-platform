@@ -36,13 +36,13 @@ npm run api:check
 
 ## 架构与操作文档
 
-当前运行云端单节点和双域名。控制台集中管理官网内容、老师论文、成员账号及设备。
+当前运行云端单节点和双域名。控制台集中管理官网内容、研究方向、成员账号及设备。
 
 - [云端双域名目标、论文简化与实施顺序](docs/architecture/target-2026-11-24.md)
 - [云端上线、小砺接口与生产清理盘点](docs/architecture/cloud-operations.md)
 - [实施进度与历史方案](docs/architecture/PROGRESS.md)
 - [API v1 契约及当前覆盖边界](docs/api/README.md)
 - [Phase 3 双节点准备与验证（历史）](docs/phase3/README.md)
-- [老师论文同步与发布操作](docs/scholarly-sync-operations.md)
+- [论文模块下线候选与验证记录](docs/architecture/retire-paper-library.md)
 
 数据库、内部文件、发布包和秘密不提交 Git。生产写入、重启、部署、历史数据或 COS 清理必须另行明确批准。

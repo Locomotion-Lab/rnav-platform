@@ -179,62 +179,6 @@ export function PublicImage({
   );
 }
 
-export function PublicationCard({
-  item,
-  locale,
-  compact = false,
-  fallback = "",
-}: {
-  item: any;
-  locale: Locale;
-  compact?: boolean;
-  fallback?: string;
-}) {
-  const pdf = sanitizePublicUrl(item.pdf?.src);
-  return (
-    <article
-      className={`group flex h-full flex-col overflow-hidden rounded-xl border border-[#e4eaf2] bg-white ${compact ? "p-5" : "sm:grid sm:grid-cols-[180px_1fr]"}`}
-    >
-      {!compact ? (
-        <PublicImage
-          alt={getLocalizedText(item.title, locale)}
-          className="min-h-40"
-          image={item.image}
-        />
-      ) : null}
-      <div className={compact ? "" : "p-5 sm:p-6"}>
-        <div className="flex flex-wrap gap-2">
-          <PublicTag>
-            {[item.year, getLocalizedText(item.venue, locale)]
-              .filter(Boolean)
-              .join(" · ") || fallback}
-          </PublicTag>
-        </div>
-        <h3 className="mt-4 text-lg font-semibold leading-7 text-[#09275f] group-hover:text-[#1266f1]">
-          {getLocalizedText(item.title, locale)}
-        </h3>
-        <p className="mt-3 text-sm leading-6 text-[#66758f]">
-          {(item.authors ?? [])
-            .map((author: any) => getLocalizedText(author.name, locale))
-            .filter(Boolean)
-            .join(", ")}
-        </p>
-        {pdf ? (
-          <a
-            className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-[#1266f1]"
-            href={pdf}
-            rel="noopener noreferrer"
-            target="_blank"
-          >
-            {getLocalizedText(item.pdf?.label, locale) || "PDF"}
-            <Icon className="h-4 w-4" name="external" />
-          </a>
-        ) : null}
-      </div>
-    </article>
-  );
-}
-
 export function FacilityCard({ item, locale }: { item: any; locale: Locale }) {
   return (
     <article className="group overflow-hidden rounded-xl border border-[#e4eaf2] bg-white shadow-[0_12px_35px_rgba(9,39,95,.05)]">

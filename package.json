@@ -26,8 +26,6 @@
     "db:migrate-legacy": "tsx scripts/db/migrate-legacy.ts",
     "db:import-legacy": "tsx scripts/db/import-legacy.ts",
     "db:verify-migration": "tsx scripts/db/verify-migration.ts",
-    "scholarly:sync": "tsx scripts/scholarly/sync-publications.ts",
-    "scholarly:backfill": "tsx scripts/scholarly/backfill-existing-publications.ts",
     "build:web": "npm --workspace apps/web run build",
     "build:backend": "npm --workspace server run build",
     "start:web": "npm --workspace apps/web run start",

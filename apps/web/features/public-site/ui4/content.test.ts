@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  facilityHref,
   flattenFacilities,
   homeSlots,
   isDemoContent,
@@ -85,13 +86,12 @@ test("public platform and equipment sections retain their kind and stable IDs", 
     ["4", "8", "section-2-0"],
   );
 });
-test("seven primary routes distinguish directions from publications", () => {
+test("six primary routes omit the retired paper library", () => {
   assert.deepEqual(
     publicNavigation.map((item) => item.href),
     [
       "/",
       "/directions",
-      "/research",
       "/facilities",
       "/team",
       "/news",
@@ -100,6 +100,11 @@ test("seven primary routes distinguish directions from publications", () => {
   );
   assert.equal(
     publicNavigation.find((item) => item.href === "/research")?.label.zh,
-    "论文成果",
+    undefined,
   );
+});
+
+test("equipment and platform cards target the selected public record", () => {
+  assert.equal(facilityHref({ displayKey: "asset-42" }), "/facilities#equipment-asset-42");
+  assert.equal(facilityHref({ displayKey: "robot & cart" }), "/facilities?platform=robot%20%26%20cart#featured-platform");
 });

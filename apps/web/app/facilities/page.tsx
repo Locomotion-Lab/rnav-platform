@@ -13,7 +13,8 @@ export const metadata = publicMetadata(
   "/facilities",
 );
 
-export default async function Page() {
+export default async function Page({ searchParams }: { searchParams: Promise<{ platform?: string | string[] }> }) {
+  const { platform } = await searchParams;
   const bootstrapPromise = getPublicData("bootstrap", fallbackBootstrap);
   const dataPromise = getPublicData("facilities", facilitiesFallback);
   const [bootstrap, result, home] = await Promise.all([
@@ -25,7 +26,8 @@ export default async function Page() {
     <PublicPage bootstrap={bootstrap} degraded={result.degraded}>
       <FacilitiesPage
         data={result.data}
-        featuredIds={home.data.featuredFacilityIds}
+        key={typeof platform === "string" ? platform : ""}
+        featuredIds={typeof platform === "string" ? [platform] : home.data.featuredFacilityIds}
       />
     </PublicPage>
   );

@@ -39,7 +39,7 @@ test("snapshot uses one repeatable-read read-only transaction for every query", 
   assert.equal(client.calls[0]?.sql, "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
   assert.equal(client.calls.some(({ sql }) => sql.includes("FROM page_content")), true);
   assert.equal(client.calls.some(({ sql }) => sql.includes("FROM site_content_revisions")), true);
-  assert.equal(client.calls.some(({ sql }) => sql.includes("FROM research_items")), true);
+  assert.equal(client.calls.some(({ sql }) => sql.includes("FROM research_items")), false);
   assert.equal(client.calls.some(({ sql }) => sql.includes("FROM contact_extra_cards")), true);
   assert.equal(client.calls.at(-1)?.sql, "COMMIT");
   assert.equal(client.released, true);
@@ -47,7 +47,7 @@ test("snapshot uses one repeatable-read read-only transaction for every query", 
 
 test("snapshot rolls back before releasing when a read fails", async () => {
   const client = new FakeClient();
-  client.failOn = "FROM research_items";
+  client.failOn = "FROM news_items";
   const repository = createPostgresSiteAdminRepository({ connect: async () => client } as never);
 
   await assert.rejects(repository.getSnapshot(), /insert failed/);
@@ -67,54 +67,13 @@ test("page update returns a conflict before changing content", async () => {
   assert.equal(client.calls.at(-1)?.sql, "ROLLBACK");
 });
 
-test("multi-table replacement and audit commit in one transaction", async () => {
-  const client = new FakeClient();
-  const repository = createPostgresSiteAdminRepository({ connect: async () => client } as never);
-  const updatedAt = await repository.replaceResearchItems([{
-    id: "paper-1", sortOrder: 0, title: { zh: "论文", en: "Paper" }, year: 2026,
-    keywords: [{ zh: "导航", en: "Navigation" }], authors: [{ name: { zh: "艾丽丝", en: "Alice" }, highlight: true }],
-    image: { assetId: "11111111-1111-4111-8111-111111111111", src: "/paper.jpg" },
-    pdf: { assetId: "22222222-2222-4222-8222-222222222222", src: "/paper.pdf" },
-    links: [{ label: { zh: "项目", en: "Project" }, href: "/paper", icon: "link", variant: "primary" }]
-  }], "7", "user-1");
-  assert.equal(updatedAt, "8");
-  const sql = client.calls.map(({ sql }) => sql);
-  assert.equal(sql[0], "BEGIN");
-  assert.equal(sql.some((value) => value.includes("SELECT id FROM research_items FOR UPDATE")), true);
-  assert.equal(sql.some((value) => value.includes("ON CONFLICT (id) DO UPDATE")), true);
-  assert.equal(sql.some((value) => /^DELETE FROM research_items\s*$/i.test(value.trim())), false);
-  assert.equal(sql.some((value) => value.includes("INSERT INTO research_item_authors")), true);
-  const itemInsert = client.calls.find(({ sql: statement }) => statement.includes("INSERT INTO research_items"));
-  assert.equal(itemInsert?.values?.includes("11111111-1111-4111-8111-111111111111"), true);
-  assert.equal(itemInsert?.values?.includes("22222222-2222-4222-8222-222222222222"), true);
-  const linkInsert = client.calls.find(({ sql: statement }) => statement.includes("INSERT INTO research_item_links"));
-  assert.equal(linkInsert?.values?.at(-1), "primary");
-  assert.equal(sql.some((value) => value.includes("INSERT INTO audit_logs")), true);
-  assert.equal(sql.at(-1), "COMMIT");
-  assert.equal(client.released, true);
-});
-
 test("snapshot-style media parse and reach repository mapping without loss", async () => {
   const assetIds = {
-    researchImage: "11111111-1111-4111-8111-111111111111",
-    researchPdf: "22222222-2222-4222-8222-222222222222",
     newsImage: "33333333-3333-4333-8333-333333333333",
     teamImage: "44444444-4444-4444-8444-444444444444",
     facilityImage: "55555555-5555-4555-8555-555555555555"
   };
   const cases = [
-    {
-      schema: collectionRequestSchemas.research,
-      method: "replaceResearchItems",
-      items: [
-        { id: "asset-paper", image: { assetId: assetIds.researchImage, src: null }, pdf: { assetId: assetIds.researchPdf, src: null } },
-        { id: "src-paper", image: { assetId: null, src: "/paper.jpg" }, pdf: { assetId: null, src: "/paper.pdf" } },
-        { id: "no-media-paper", image: null, pdf: null }
-      ],
-      assetId: assetIds.researchImage,
-      src: "/paper.jpg",
-      inserts: ["INSERT INTO research_items"]
-    },
     {
       schema: collectionRequestSchemas.news,
       method: "replaceNewsItems",
@@ -214,9 +173,9 @@ test("facility replacement preserves a supplied bigint id", async () => {
 
 test("failed child insert rolls back the replacement and audit", async () => {
   const client = new FakeClient();
-  client.failOn = "INSERT INTO research_item_authors";
+  client.failOn = "INSERT INTO news_items";
   const repository = createPostgresSiteAdminRepository({ connect: async () => client } as never);
-  await assert.rejects(repository.replaceResearchItems([{
+  await assert.rejects(repository.replaceNewsItems([{
     id: "paper-1", title: { zh: "论文", en: "Paper" },
     authors: [{ name: { en: "Alice" }, highlight: false }]
   }], "7", "user-1"), /insert failed/);
@@ -251,12 +210,12 @@ test("asset foreign-key failures map to a safe domain error", async () => {
   client.query = async (sql: string, values?: readonly unknown[]) => {
     client.calls.push({ sql, values });
     if (sql.includes("UPDATE site_content_revisions")) return { rowCount: 1, rows: [{ revision: "8" }] };
-    if (sql.includes("INSERT INTO research_items")) throw Object.assign(new Error("database detail"), { code: "23503", constraint: "research_items_image_asset_id_fkey" });
+    if (sql.includes("INSERT INTO news_items")) throw Object.assign(new Error("database detail"), { code: "23503", constraint: "news_items_image_asset_id_fkey" });
     return { rowCount: 1, rows: [] };
   };
   const repository = createPostgresSiteAdminRepository({ connect: async () => client } as never);
 
-  await assert.rejects(repository.replaceResearchItems([{ id: "paper-1" }], "7", "user-1"), AssetReferenceError);
+  await assert.rejects(repository.replaceNewsItems([{ id: "paper-1" }], "7", "user-1"), AssetReferenceError);
 });
 
 test("collection replacements use the expected transaction, delete, audit, and commit shape", async () => {
@@ -295,7 +254,5 @@ test("snapshot normalizes empty asset IDs from an injected public repository", a
   };
   const repository = createPostgresSiteAdminRepository(pool as never, { publicRepositoryFactory: () => publicRepository });
   const snapshot = await repository.getSnapshot();
-  assert.equal(snapshot.researchItems.items[0].image.assetId, null);
-  assert.equal(snapshot.researchItems.items[0].pdf.assetId, null);
   assert.equal(snapshot.facilityItems.items[0].image.assetId, null);
 });

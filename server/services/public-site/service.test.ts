@@ -18,9 +18,6 @@ class MemoryPublicSiteRepository implements PublicSiteRepository {
   async getPageContent(key: string) {
     return this.pages.get(key) ?? null;
   }
-  async getResearchItems() {
-    return this.research;
-  }
   async getNewsItems() {
     return this.news;
   }
@@ -44,10 +41,10 @@ class MemoryPublicSiteRepository implements PublicSiteRepository {
 test("editable page hero images survive public projection without leaking extra fields", async () => {
   const repository = new MemoryPublicSiteRepository();
   const image = { src: "https://example.com/campus.jpg", alt: "Campus", secret: "PRIVATE" };
-  for (const key of ["team_page", "research_page", "news_page", "facilities_page", "contact_page"]) repository.pages.set(key, { header: { image } });
+  for (const key of ["team_page", "news_page", "facilities_page", "contact_page"]) repository.pages.set(key, { header: { image } });
   repository.pages.set("home", { hero: { image }, directionsHeroImage: image });
   const service = createPublicSiteService(repository);
-  for (const data of await Promise.all([service.getTeam(), service.getResearch(), service.getNews(), service.getFacilities(), service.getContact()])) {
+  for (const data of await Promise.all([service.getTeam(), service.getNews(), service.getFacilities(), service.getContact()])) {
     assert.equal(data.header.image.src, image.src);
     assert.equal(data.header.image.secret, undefined);
   }
@@ -91,10 +88,10 @@ test("bootstrap supplies bilingual defaults and the required public navigation",
   assert.equal(bootstrap.brand.name.zh, "R-Nav 研究组");
   assert.deepEqual(
     bootstrap.navigation.map((item) => item.href),
-    ["/", "/directions", "/research", "/facilities", "/team", "/news", "/contact"],
+    ["/", "/directions", "/facilities", "/team", "/news", "/contact"],
   );
   assert.equal(bootstrap.navigation[1].label.en, "Directions");
-  assert.equal(bootstrap.navigation[2].label.zh, "论文成果");
+  assert.equal(bootstrap.navigation[2].label.zh, "实验平台");
 });
 
 test("bootstrap completes a legacy six-item CMS navigation without losing configured labels", async () => {
@@ -109,32 +106,11 @@ test("bootstrap completes a legacy six-item CMS navigation without losing config
   ] });
 
   const navigation = (await createPublicSiteService(repository).getBootstrap()).navigation;
-  assert.deepEqual(navigation.map((item) => item.href), ["/", "/directions", "/research", "/facilities", "/team", "/news", "/contact"]);
+  assert.deepEqual(navigation.map((item) => item.href), ["/", "/directions", "/facilities", "/team", "/news", "/contact"]);
   assert.deepEqual(navigation[0].label, { zh: "主页", en: "Start" });
   assert.deepEqual(navigation[1].label, { zh: "研究方向", en: "Directions" });
 });
 
-test("research merges stored page content with normalized repository items", async () => {
-  const repository = new MemoryPublicSiteRepository();
-  repository.pages.set("research_page", {
-    header: { title: { zh: "成果", en: "Work" } },
-  });
-  repository.research = [
-    {
-      id: "paper-1",
-      title: { en: "A Paper" },
-      authors: [{ name: "Ada", highlight: true }],
-    },
-  ];
-
-  const research = await createPublicSiteService(repository).getResearch();
-  assert.deepEqual(research.header.title, { zh: "成果", en: "Work" });
-  assert.deepEqual(research.publications[0].title, { zh: "", en: "A Paper" });
-  assert.deepEqual(research.publications[0].authors[0].name, {
-    zh: "",
-    en: "Ada",
-  });
-});
 
 test("team groups members and derives a stable fallback slug", async () => {
   const repository = new MemoryPublicSiteRepository();
@@ -153,14 +129,14 @@ test("team groups members and derives a stable fallback slug", async () => {
   assert.deepEqual(team.phdStudents[0].degree, { zh: "博士", en: "PhD" });
 });
 
-test("member detail applies the same public projection and sanitizes formal publication links", async () => {
+test("member detail applies the same public projection and excludes legacy publication links", async () => {
   const repository = new MemoryPublicSiteRepository();
   repository.team = [{ slug: "alice", group: "phd", name: { zh: "爱丽丝" }, internalOrcid: "PRIVATE" }];
   repository.research = [{ id: "paper-1", title: { en: "Paper" }, links: [{ label: { en: "DOI" }, href: "javascript:alert(1)" }] }];
   const detail = await createPublicSiteService(repository).getTeamMemberProfile("alice");
   assert.equal(detail?.member.slug, "alice");
   assert.equal(JSON.stringify(detail).includes("PRIVATE"), false);
-  assert.equal(detail?.publications[0].links[0].href, "");
+  assert.deepEqual(detail?.publications, []);
   assert.equal(await createPublicSiteService(repository).getTeamMemberProfile("missing"), null);
 });
 
@@ -181,12 +157,7 @@ test("homepage returns only configured authoritative records in configured order
   repository.news = [{ id: "news-1" }, { id: "news-2" }];
 
   const homepage = await createPublicSiteService(repository).getHomepage();
-  assert.deepEqual(
-    homepage.research.publications.map(
-      (item: Record<string, unknown>) => item.id,
-    ),
-    ["paper-2"],
-  );
+  assert.equal("research" in homepage, false);
   assert.deepEqual(
     homepage.facilities.facilitySections[0].items.map(
       (item: Record<string, unknown>) => item.id,
@@ -298,10 +269,6 @@ test("public page projections recursively strip unknown and internal JSON fields
     ],
     ...secret,
   });
-  repository.pages.set("research_page", {
-    header: { title: { en: "Research", secret: "hidden" }, ...secret },
-    ...secret,
-  });
   repository.pages.set("news_page", {
     header: { title: { en: "News", secret: "hidden" }, ...secret },
     ...secret,
@@ -334,7 +301,6 @@ test("public page projections recursively strip unknown and internal JSON fields
   const payloads = await Promise.all([
     service.getBootstrap(),
     service.getHome(),
-    service.getResearch(),
     service.getNews(),
     service.getTeam(),
     service.getFacilities(),
@@ -368,18 +334,6 @@ test("public payloads sanitize hostile media, document, link, and embed URLs", a
       ],
     },
   });
-  repository.research = [
-    {
-      id: "paper-1",
-      title: { en: "Paper" },
-      image: { src: "https://cdn.example.org/paper.png", alt: "Paper" },
-      pdf: { src: "file:///etc/passwd", label: { en: "PDF" } },
-      links: [
-        { label: { en: "Code" }, href: "http://example.org/code" },
-        { label: { en: "Bad" }, href: "data:text/html,pwned" },
-      ],
-    },
-  ];
   repository.pages.set("facilities_page", {
     facilitySections: [
       {
@@ -398,9 +352,8 @@ test("public payloads sanitize hostile media, document, link, and embed URLs", a
   });
 
   const service = createPublicSiteService(repository);
-  const [home, research, facilities] = await Promise.all([
+  const [home, facilities] = await Promise.all([
     service.getHome(),
-    service.getResearch(),
     service.getFacilities(),
   ]);
 
@@ -408,17 +361,6 @@ test("public payloads sanitize hostile media, document, link, and embed URLs", a
   assert.deepEqual(
     home.hero.actions.map((action: Record<string, unknown>) => action.href),
     ["/research", "https://example.org/paper", "", "", ""],
-  );
-  assert.equal(
-    research.publications[0].image.src,
-    "https://cdn.example.org/paper.png",
-  );
-  assert.equal(research.publications[0].pdf, null);
-  assert.deepEqual(
-    research.publications[0].links.map(
-      (link: Record<string, unknown>) => link.href,
-    ),
-    ["http://example.org/code", ""],
   );
   assert.deepEqual(
     facilities.facilitySections.map((section: Record<string, any>) => ({

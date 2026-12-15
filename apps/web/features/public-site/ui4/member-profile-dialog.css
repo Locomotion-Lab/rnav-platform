@@ -20,9 +20,6 @@
 .rnav-member-dialog-en, .rnav-member-dialog-identity, .rnav-member-dialog-research { margin: 8px 0 0; }
 .rnav-member-dialog-en, .rnav-member-dialog-identity { color: #526986; }
 .rnav-member-dialog-research { max-width: 620px; color: #315d85; line-height: 1.7; }
-.rnav-member-dialog-tabs { display: flex; gap: 24px; padding: 0 32px; border-bottom: 1px solid #dce5ef; }
-.rnav-member-dialog-tabs button { min-height: 52px; padding: 0 2px; border: 0; border-bottom: 2px solid transparent; background: none; color: #526986; font-weight: 700; cursor: pointer; }
-.rnav-member-dialog-tabs button[aria-selected="true"] { border-color: #1769e0; color: #0c2d57; }
 .rnav-member-dialog-body { min-height: 250px; overflow-y: auto; padding: 28px 32px 34px; }
 .rnav-member-dialog-bio { margin: 0; white-space: pre-wrap; color: #385777; line-height: 1.9; }
 .rnav-member-dialog-muted { color: #71839a; }
@@ -31,15 +28,8 @@
 .rnav-member-dialog-facts dt { color: #71839a; font-size: 12px; }
 .rnav-member-dialog-facts dd { margin: 5px 0 0; line-height: 1.6; }
 .rnav-member-dialog-links { display: flex; flex-wrap: wrap; gap: 10px 20px; margin-top: 28px; }
-.rnav-member-dialog-links a, .rnav-member-publications a { color: #1763c6; font-weight: 700; text-decoration: none; }
+.rnav-member-dialog-links a { color: #1763c6; font-weight: 700; text-decoration: none; }
 .rnav-member-dialog-links span { color: #526986; }
-.rnav-member-publications { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
-.rnav-member-publications li { padding: 20px 0; border-bottom: 1px solid #dce5ef; }
-.rnav-member-publications li:first-child { padding-top: 0; }
-.rnav-member-publications h3 { margin: 6px 0 8px; color: #0c2d57; font-size: 17px; line-height: 1.45; }
-.rnav-member-publications p { margin: 0; color: #526986; font-size: 13px; line-height: 1.65; }
-.rnav-member-publication-meta { color: #1763c6 !important; font-size: 11px !important; font-weight: 700; letter-spacing: .04em; }
-.rnav-member-publications div { display: flex; gap: 16px; margin-top: 10px; font-size: 13px; }
 .rnav-member-dialog-state { display: grid; min-height: 210px; place-items: center; align-content: center; gap: 14px; color: #526986; text-align: center; }
 .rnav-member-dialog-state button { min-height: 44px; padding: 0 18px; border: 1px solid #1769e0; border-radius: 6px; background: #fff; color: #1763c6; font-weight: 700; cursor: pointer; }
 .rnav-member-dialog :focus-visible { outline: 3px solid #226ed8; outline-offset: 3px; }
@@ -49,7 +39,6 @@
   .rnav-member-dialog-photo { width: 88px; height: 114px; }
   .rnav-member-dialog-header h2 { font-size: 25px; }
   .rnav-member-dialog-research { font-size: 13px; }
-  .rnav-member-dialog-tabs { padding: 0 20px; }
   .rnav-member-dialog-body { padding: 22px 20px 28px; }
   .rnav-member-dialog-facts { grid-template-columns: 1fr; }
 }

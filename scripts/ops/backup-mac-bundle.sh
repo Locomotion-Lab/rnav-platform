@@ -5,7 +5,7 @@ umask 077
 cd "$(dirname "$0")/../.."
 project="${RNAV_COMPOSE_PROJECT:-rnav-mac-dev}"
 compose=(docker compose -p "$project" --env-file .env.mac -f compose.mac.yaml)
-if "${compose[@]}" ps --status running --services | rg -q '^(api|scholarly-sync|migrate)$'; then
+if "${compose[@]}" ps --status running --services | rg -q '^(api|migrate)$'; then
   echo 'Stop local writers and schedules before the joint DB/file backup.' >&2
   exit 1
 fi

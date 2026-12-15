@@ -9,7 +9,6 @@ const methods = {
   home: "getHome",
   directions: "getDirections",
   homepage: "getHomepage",
-  research: "getResearch",
   news: "getNews",
   team: "getTeam",
   facilities: "getFacilities",

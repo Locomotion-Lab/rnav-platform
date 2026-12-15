@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const pageKeys = ["site", "home", "directions_page", "research_page", "news_page", "team_page", "facilities_page", "contact_page"] as const;
+export const pageKeys = ["site", "home", "directions_page", "news_page", "team_page", "facilities_page", "contact_page"] as const;
 export const pageKeySchema = z.enum(pageKeys);
 export type PageKey = z.infer<typeof pageKeySchema>;
 
@@ -95,15 +95,6 @@ function uniqueField<T extends z.ZodRawShape>(item: z.ZodObject<T>, field: strin
   }).transform((body) => ({ ...body, items: body.items as SiteRecord[] }));
 }
 
-const researchItem = z.object({
-  id: identifier, sortOrder, title: localized.optional(), year: z.union([z.number().int().min(0).max(9999), z.literal("")]).optional(),
-  venue: localized.optional(), type: optionalText, topic: optionalText, image,
-  pdf: z.object({ assetId: nullableUuid, src: optionalNullableText, label: localized.optional() }).strict().nullable().optional(),
-  keywords: z.array(localized).max(MAX_LIST).optional(),
-  facultyConfirmed: z.boolean().optional(),
-  authors: z.array(z.object({ name: localized.optional(), highlight: z.boolean().optional(), memberUserId: z.string().uuid().nullable().optional() }).strict()).max(MAX_LIST).optional(),
-  links
-}).strict();
 
 const newsItem = z.object({
   id: identifier, sortOrder, date: localized.optional(), badge: localized.optional(), badgeTone: optionalText,
@@ -136,7 +127,6 @@ const extraCard = z.object({
 }).strict();
 
 export const collectionRequestSchemas = {
-  research: uniqueField(researchItem, "id"),
   news: uniqueField(newsItem, "id"),
   team: uniqueField(teamItem, "slug"),
   facility: uniqueField(facilityItem, "id", false),

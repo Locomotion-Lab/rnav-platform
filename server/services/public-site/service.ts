@@ -9,7 +9,6 @@ export type PublicRecord = Record<string, any>;
 
 export interface PublicSiteRepository {
   getPageContent(key: string): Promise<unknown | null>;
-  getResearchItems(): Promise<PublicRecord[]>;
   getNewsItems(): Promise<PublicRecord[]>;
   getTeamMembers(): Promise<PublicRecord[]>;
   getTeamMemberProfile?(slug: string): Promise<{ member: PublicRecord; publications: PublicRecord[] } | null>;
@@ -164,42 +163,21 @@ const pageAllowlists: Record<string, Allowlist> = {
     sections: {
       researchAreasTitle: localized,
       researchAreasCta: localized,
-      featuredEyebrow: localized,
-      featuredTitle: localized,
-      archiveLabel: localized,
       newsEyebrow: localized,
       newsTitle: localized,
     },
     researchAreas: [itemFields],
-    featuredPublicationId: true,
-    featuredResearchIds: [true],
     featuredFacilityIds: [true],
     featuredMemberSlugs: [true],
     compositionOrder: [true],
     sectionOrder: [true],
     sectionVisibility: true,
-    featuredPublication: {
-      badge: localized,
-      authors: localized,
-      links: [linkFields],
-      archiveHref: true,
-    },
     newsPreviewIds: [true],
   },
   directions_page: {
     header: headerFields,
     hero: { image: imageFields },
     directions: [directionFields],
-  },
-  research_page: {
-    header: headerFields,
-    ui: itemFields,
-    filters: [itemFields],
-    topicLabels: [itemFields],
-    typeLabels: [itemFields],
-    topicOrder: [true],
-    typeOrder: [true],
-    footerGraphicText: localized,
   },
   news_page: { header: headerFields },
   team_page: {
@@ -261,7 +239,6 @@ function project(value: unknown, allowlist: Allowlist): unknown {
 export const publicNavigation = [
   { key: "home", label: { zh: "首页", en: "Home" }, href: "/" },
   { key: "directions", label: { zh: "研究方向", en: "Directions" }, href: "/directions" },
-  { key: "research", label: { zh: "论文成果", en: "Publications" }, href: "/research" },
   {
     key: "facilities",
     label: { zh: "实验平台", en: "Facilities" },
@@ -304,21 +281,15 @@ export const defaults = {
     sections: {
       researchAreasTitle: { zh: "核心研究方向", en: "Core Research Areas" },
       researchAreasCta: { zh: "查看项目", en: "View Projects" },
-      featuredEyebrow: { zh: "近期成果", en: "RECENT WORK" },
-      featuredTitle: { zh: "代表论文", en: "Featured Publication" },
-      archiveLabel: { zh: "全部论文", en: "Archive" },
       newsEyebrow: { zh: "最新动态", en: "UPDATE STREAM" },
       newsTitle: { zh: "近期新闻", en: "Latest News" },
     },
     researchAreas: [],
-    featuredPublicationId: "",
-    featuredResearchIds: [],
     featuredFacilityIds: [],
     featuredMemberSlugs: [],
     compositionOrder: ["directions", "work", "people", "contact"],
     sectionOrder: [
       "researchAreas",
-      "featuredResearch",
       "facilities",
       "members",
       "news",
@@ -326,17 +297,10 @@ export const defaults = {
     ],
     sectionVisibility: {
       researchAreas: true,
-      featuredResearch: true,
       facilities: true,
       members: true,
       news: true,
       contact: true,
-    },
-    featuredPublication: {
-      badge: { zh: "", en: "" },
-      authors: { zh: "", en: "" },
-      links: [],
-      archiveHref: "/research",
     },
     newsPreviewIds: [],
   },
@@ -348,22 +312,6 @@ export const defaults = {
     },
     hero: { image: null },
     directions: [],
-  },
-  research: {
-    header: {
-      eyebrow: { zh: "研究成果", en: "RESOURCES" },
-      title: { zh: "论文发表", en: "Publications" },
-      description: {
-        zh: "展示团队在 SLAM、机器人感知与多智能体协同方面的代表性科研成果。",
-        en: "Our scientific contributions to SLAM, robot perception, and multi-agent coordination.",
-      },
-    },
-    ui: { emptyTitle: { zh: "暂无论文", en: "No publications" } },
-    filters: [],
-    topicLabels: [],
-    typeLabels: [],
-    topicOrder: [],
-    typeOrder: [],
   },
   news: {
     header: {
@@ -690,19 +638,19 @@ export function createPublicSiteService(repository: PublicSiteRepository) {
           const configured = configuredNavigation.find((item) => item.key === fallback.key || item.href === fallback.href);
           return { ...fallback, sortOrder: index, ...configured, label: { ...fallback.label, ...object(configured?.label) } };
         })
-        .filter((item) => item.visible !== false)
+        .filter((item) => item.key !== "research" && item.href !== "/research" && item.visible !== false)
         .sort((left, right) => Number(left.sortOrder ?? 0) - Number(right.sortOrder ?? 0));
       return {
         brand: { name: site.brandName, mark: site.brandMark ?? null },
         navigation,
         header: {
           searchPlaceholder: {
-            zh: "搜索论文...",
-            en: "Search publications...",
+            zh: "搜索设备...",
+            en: "Search equipment...",
           },
           cta: {
-            label: { zh: "查看论文", en: "Publications" },
-            href: "/research",
+            label: { zh: "查看实验平台", en: "Facilities" },
+            href: "/facilities",
           },
         },
         footer: {
@@ -715,10 +663,9 @@ export function createPublicSiteService(repository: PublicSiteRepository) {
     getHome: () => page("home", defaults.home),
     getDirections: () => resolveDirections(),
     async getHomepage(): Promise<PublicRecord> {
-      const [home, research, publicPlatforms, publicAssets, members, news, contact] =
+      const [home, publicPlatforms, publicAssets, members, news, contact] =
         await Promise.all([
           page("home", defaults.home),
-          repository.getResearchItems(),
           repository.getPublicLabPlatforms?.()??Promise.resolve([]),
           repository.getPublicLabAssets?.()??Promise.resolve([]),
           repository.getTeamMembers(),
@@ -745,20 +692,9 @@ export function createPublicSiteService(repository: PublicSiteRepository) {
               .filter(Boolean)
           : normalized.slice(0, fallbackLimit);
       };
-      const researchIds = Array.isArray(home.featuredResearchIds)
-        ? home.featuredResearchIds
-        : [];
-      const legacyResearchIds = researchIds.length
-        ? researchIds
-        : home.featuredPublicationId
-          ? [home.featuredPublicationId]
-          : [];
       return {
         home: { ...home, researchAreas: directions.directions },
         directions,
-        research: {
-          publications: select(research, legacyResearchIds, "id", 3),
-        },
         facilities: {
           facilitySections: [
             {
@@ -772,13 +708,6 @@ export function createPublicSiteService(repository: PublicSiteRepository) {
         news: { items: select(news, home.newsPreviewIds, "id", 4) },
         contact: { header: contact.header },
       };
-    },
-    async getResearch(): Promise<PublicRecord> {
-      const [config, items] = await Promise.all([
-        page("research_page", defaults.research),
-        repository.getResearchItems(),
-      ]);
-      return { ...config, publications: items.map(normalizeItem) };
     },
     async getNews(): Promise<PublicRecord> {
       const [config, items] = await Promise.all([
@@ -821,7 +750,7 @@ export function createPublicSiteService(repository: PublicSiteRepository) {
       if (!result) return null;
       return {
         member: normalizeMember(result.member),
-        publications: result.publications.map(normalizeItem),
+        publications: [],
       };
     },
     async getFacilities(): Promise<PublicRecord> {

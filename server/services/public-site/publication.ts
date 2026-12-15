@@ -32,20 +32,9 @@ export async function preparePublication(pool: Pool, storage: StorageProvider, d
   const objects = new Map<string,{object_key:string;storage_provider:"local"|"cos";checksum_sha256:string;size_bytes:string}>();
   try {
     await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
-    const facultyOnly = process.env.RNAV_FACULTY_PAPERS_ONLY === "true";
-    const service = createPublicSiteService(createPostgresPublicSiteRepository(client, { facultyOnly }));
-    if (facultyOnly) {
-      const home = await service.getHome();
-      const featured = home.featuredResearchIds?.length ? home.featuredResearchIds :
-        home.featuredPublicationId ? [home.featuredPublicationId] : [];
-      const { rows } = await client.query<{ id: string }>("SELECT id FROM research_items WHERE faculty_confirmed");
-      const confirmed = new Set(rows.map(({ id }) => id));
-      if (!confirmed.size) throw new Error("没有已核实的老师论文，已停止生成公开版本");
-      if (featured.some((id: string) => !confirmed.has(id))) {
-        throw new Error("首页精选包含未核实或缺失的论文，请先更新首页精选");
-      }
-    }
-    const methods = { bootstrap:service.getBootstrap, home:service.getHome, directions:service.getDirections, homepage:service.getHomepage, research:service.getResearch, news:service.getNews, team:service.getTeam, facilities:service.getFacilities, contact:service.getContact };
+    const service = createPublicSiteService(createPostgresPublicSiteRepository(client));
+    // Schema v1 requires the legacy research slot even for snapshots without papers.
+    const methods = { bootstrap:service.getBootstrap, home:service.getHome, directions:service.getDirections, homepage:service.getHomepage, research:async () => ({ publications: [] }), news:service.getNews, team:service.getTeam, facilities:service.getFacilities, contact:service.getContact };
     for (const key of pageKeys) publication.pages[key] = await methods[key as keyof typeof methods]();
     const slugs = new Set<string>();
     const findSlugs = (value: unknown) => {

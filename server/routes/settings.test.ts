@@ -10,18 +10,8 @@ function auth(user?: AuthenticatedUser): RequestHandler { return (request, _resp
 
 async function invoke(method: string, path: string, options: { user?: AuthenticatedUser; origin?: "same" | "cross"; body?: unknown } = {}) {
   const calls: string[] = [];
-  const overview = { settings: { enabled: true, crossrefContactEmail: "sync@example.org", version: 2, updatedAt: null, source: "database", openAlexApiKey: { configured: true, masked: "••••••••1234", version: 1 } }, lastScheduledRun: null };
-  const scholarlySettings = {
-    getOverview: async () => { calls.push("getOverview"); return overview; },
-    updateGlobal: async () => { calls.push("updateGlobal"); return { keyChanged: true }; },
-  };
-  const scholarlySync = {
-    status: async () => { calls.push("status"); return { providers: { openAlex: {}, crossref: {} } }; },
-    resetOpenAlexStatus: async () => { calls.push("resetOpenAlexStatus"); },
-    checkOpenAlexStatus: async () => { calls.push("checkOpenAlexStatus"); return {}; },
-  };
   const app = express(); app.use(express.json());
-  app.use(createSettingsRouter({ authMiddleware: auth(options.user), service: { getAll: async () => [], update: async () => ({}) } as never, scholarlySettings: scholarlySettings as never, scholarlySync: scholarlySync as never, trustProxy: false }));
+  app.use(createSettingsRouter({ authMiddleware: auth(options.user), service: { getAll: async () => [], update: async () => ({}) } as never, trustProxy: false }));
   const server = await new Promise<ReturnType<typeof app.listen>>((resolve, reject) => { const listener = app.listen(0, "127.0.0.1", () => resolve(listener)); listener.once("error", reject); });
   try {
     const { port } = server.address() as AddressInfo; const base = `http://127.0.0.1:${port}`;
@@ -30,23 +20,8 @@ async function invoke(method: string, path: string, options: { user?: Authentica
   } finally { await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve())); }
 }
 
-test("scholarly settings require the system settings permission", async () => {
-  assert.equal((await invoke("GET", "/api/settings/scholarly-sync")).status, 401);
-  assert.equal((await invoke("GET", "/api/settings/scholarly-sync", { user: { ...actor, permissions: [] } })).status, 403);
-  assert.equal((await invoke("GET", "/api/settings/scholarly-sync", { user: actor })).status, 200);
-});
-
-test("scholarly settings never return the complete OpenAlex key", async () => {
-  const response = await invoke("GET", "/api/settings/scholarly-sync", { user: actor });
-  assert.equal(response.status, 200); assert.doesNotMatch(JSON.stringify(response.body), /complete-secret/);
-  assert.equal((response.body as any).settings.openAlexApiKey.masked, "••••••••1234");
-});
-
-test("global sync settings enforce same origin and retired bulk settings return 404", async () => {
-  const global = { enabled: true, crossrefContactEmail: "sync@example.org", version: 2, openAlexApiKey: "new-key-123" };
-  assert.equal((await invoke("PUT", "/api/settings/scholarly-sync", { user: actor, body: global })).status, 403);
-  const saved = await invoke("PUT", "/api/settings/scholarly-sync", { user: actor, origin: "same", body: global });
-  assert.equal(saved.status, 200); assert.deepEqual(saved.calls, ["updateGlobal", "resetOpenAlexStatus", "getOverview", "status"]);
-  const rejected = await invoke("POST", "/api/settings/scholarly-sync/members/bulk", { user: actor, origin: "same", body: { operation: "auto_all" } });
-  assert.equal(rejected.status, 404); assert.deepEqual(rejected.calls, []);
+test("settings require authorization and scholarly endpoints are retired", async () => {
+  assert.equal((await invoke("GET", "/api/settings")).status, 401);
+  assert.equal((await invoke("GET", "/api/settings", { user: actor })).status, 200);
+  assert.equal((await invoke("GET", "/api/settings/scholarly-sync", { user: actor })).status, 404);
 });

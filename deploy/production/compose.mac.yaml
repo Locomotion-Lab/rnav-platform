@@ -24,7 +24,6 @@ x-service: &service
     PUBLIC_BASE_URL: ${RNAV_WEB_ORIGIN:-https://r-navigation.com}
     HOST: 0.0.0.0
     PORT: 4090
-    SCHOLARLY_SYNC_ENABLED: 'false'
   secrets: [db_app_password, session_secret, password_pepper, gateway_token, publication_signing]
   volumes: [private_media:/data/private-media, publications:/data/publications]
   networks: [business]
@@ -84,15 +83,6 @@ services:
     restart: unless-stopped
     mem_limit: 1536m
     cpus: 2
-  job:
-    <<: *service
-    profiles: [jobs]
-    command: [npm, run, scholarly:sync]
-    depends_on:
-      migrate: {condition: service_completed_successfully}
-    restart: 'no'
-    mem_limit: 512m
-    cpus: 1
   media-migrate:
     <<: *service
     profiles: [migration]

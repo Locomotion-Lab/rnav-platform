@@ -65,7 +65,6 @@ export function createSiteAdminRouter({ authMiddleware, service, trustProxy }: O
 
   type CollectionBody = { items: SiteRecord[]; expectedUpdatedAt: string };
   type ContactBody = { items: ContactItems; expectedUpdatedAt: string };
-  router.put("/api/site-admin/research-items", ...mutation("site.content.write", collectionRequestSchemas.research, (body: CollectionBody, actorId) => service.replaceResearchItems(body.items, body.expectedUpdatedAt, actorId)));
   router.put("/api/site-admin/news-items", ...mutation("site.content.write", collectionRequestSchemas.news, (body: CollectionBody, actorId) => service.replaceNewsItems(body.items, body.expectedUpdatedAt, actorId)));
   router.put("/api/site-admin/facility-items", ...mutation("site.content.write", collectionRequestSchemas.facility, (body: CollectionBody, actorId) => service.replaceFacilityItems(body.items, body.expectedUpdatedAt, actorId)));
   router.put("/api/site-admin/contact-items", ...mutation("site.content.write", collectionRequestSchemas.contact, (body: ContactBody, actorId) => service.replaceContactItems(body.items, body.expectedUpdatedAt, actorId)));

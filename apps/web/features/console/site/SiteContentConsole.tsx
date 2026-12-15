@@ -6,7 +6,7 @@ import { DiscardDialog } from "./DiscardDialog";
 import { PageEditor } from "./PageEditor";
 import { HomeComposer } from "./HomeComposer";
 import { DirectionsEditor } from "./DirectionsEditor";
-import { NewsLibraryEditor, PublicationLibraryEditor } from "./LibraryEditors";
+import { NewsLibraryEditor } from "./LibraryEditors";
 import { ContactItemsEditor, ContactPageEditor, FacilitiesPageEditor, LegacyFacilitiesEditor, PublicPageSettingsEditor, SiteSettingsEditor, TeamPageEditor } from "./PageEditors";
 import { readSiteAdminError } from "./api";
 import { PublicationRelease } from "./PublicationRelease";
@@ -32,11 +32,11 @@ type SaveState = "idle" | "saving" | "saved";
 type EditorMode = "form" | "generic" | "json";
 const moduleGroups = [
   { label: "站点", keys: ["site"] },
-  { label: "页面", keys: ["home", "directions-page", "research-page", "facilities-page", "team-page", "news-page", "contact-page"] },
-  { label: "内容", keys: ["research-items", "news-items", "contact-items"] },
+  { label: "页面", keys: ["home", "directions-page", "facilities-page", "team-page", "news-page", "contact-page"] },
+  { label: "内容", keys: ["news-items", "contact-items"] },
   { label: "兼容", keys: ["facility-items"] },
 ];
-const publicPages: Record<string, string> = { home: "/", "directions-page": "/directions", "research-page": "/research", "facilities-page": "/facilities", "team-page": "/team", "news-page": "/news", "contact-page": "/contact" };
+const publicPages: Record<string, string> = { home: "/", "directions-page": "/directions", "facilities-page": "/facilities", "team-page": "/team", "news-page": "/news", "contact-page": "/contact" };
 
 export function SiteContentConsole({ permissions, publicOrigin = "" }: Props) {
   const [modules, setModules] = useState<SiteModule[]>([]);
@@ -434,12 +434,10 @@ export function SiteContentConsole({ permissions, publicOrigin = "" }: Props) {
           ) : selectedModule.key === "site" ? <SiteSettingsEditor onChange={updateDraft} value={draftValue}/>
           : selectedModule.key === "home" ? <HomeComposer modules={modules} onChange={updateDraft} value={draftValue}/>
           : selectedModule.key === "directions-page" ? <DirectionsEditor modules={modules} onChange={updateDraft} value={draftValue}/>
-          : selectedModule.key === "research-page" ? <PublicPageSettingsEditor pageName="论文成果" onChange={updateDraft} value={draftValue}/>
           : selectedModule.key === "news-page" ? <PublicPageSettingsEditor pageName="新闻动态" onChange={updateDraft} value={draftValue}/>
           : selectedModule.key === "team-page" ? <TeamPageEditor onChange={updateDraft} value={draftValue}/>
           : selectedModule.key === "facilities-page" ? <FacilitiesPageEditor onChange={updateDraft} value={draftValue}/>
           : selectedModule.key === "contact-page" ? <ContactPageEditor onChange={updateDraft} value={draftValue}/>
-          : selectedModule.key === "research-items" ? <PublicationLibraryEditor modules={modules} onChange={updateDraft} value={draftValue}/>
           : selectedModule.key === "news-items" ? <NewsLibraryEditor onChange={updateDraft} value={draftValue}/>
           : selectedModule.key === "contact-items" ? <ContactItemsEditor onChange={updateDraft} value={draftValue}/>
           : selectedModule.key === "facility-items" ? <LegacyFacilitiesEditor onChange={updateDraft} value={draftValue}/>

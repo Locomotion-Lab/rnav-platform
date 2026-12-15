@@ -13,12 +13,11 @@ RUN npm prune --omit=dev --workspace server --include-workspace-root --no-audit 
 FROM node:24.18.0-bookworm-slim AS runtime
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=4090
 WORKDIR /app
-# Keep the locked workspace dependency tree for tsx migration and scholarly jobs.
+# Keep the locked workspace dependency tree for tsx migration.
 COPY --from=build --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/package*.json ./
 COPY --from=build --chown=node:node /app/server ./server
 COPY --from=build --chown=node:node /app/packages ./packages
-COPY scripts/scholarly ./scripts/scholarly
 COPY scripts/publication ./scripts/publication
 COPY scripts/phase3 ./scripts/phase3
 RUN mkdir -p /data/private-media /data/publications && chown -R node:node /data

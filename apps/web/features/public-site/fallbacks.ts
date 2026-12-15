@@ -52,37 +52,6 @@ export const directionsFallback = {
   hero: { image: null },
   directions: [],
 };
-export const researchFallback = {
-  header: {
-    eyebrow: { zh: "研究成果", en: "RESOURCES" },
-    title: { zh: "论文发表", en: "Publications" },
-    description: {
-      zh: "展示团队的代表性科研成果。",
-      en: "Selected research contributions from the group.",
-    },
-  },
-  publications: [],
-  filters: [],
-  topicLabels: [],
-  typeLabels: [],
-  topicOrder: [],
-  typeOrder: [],
-  ui: {
-    searchPlaceholder: { zh: "搜索论文...", en: "Search publications..." },
-    emptyTitle: { zh: "未找到相关论文", en: "No publications found" },
-    emptyDescription: {
-      zh: "请调整搜索关键词或切换分组方式。",
-      en: "Adjust the search query or grouping mode.",
-    },
-    countSingle: { zh: "篇论文", en: "Publication" },
-    countPlural: { zh: "篇论文", en: "Publications" },
-    previewFallback: { zh: "暂无预览图", en: "Preview Unavailable" },
-  },
-  footerGraphicText: {
-    zh: "韧性导航与自主视觉研究",
-    en: "Resilient Navigation and Autonomous Vision Research",
-  },
-};
 export const teamFallback = {
   header: {
     eyebrow: { zh: "团队成员", en: "Our People" },

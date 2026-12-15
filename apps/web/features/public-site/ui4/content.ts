@@ -60,6 +60,13 @@ export function flattenFacilities(data: { facilitySections?: Facility[] }) {
   );
 }
 
+export function facilityHref(item: { displayKey: string; sectionKind?: string }) {
+  const key = encodeURIComponent(item.displayKey);
+  return item.sectionKind === "asset" || item.displayKey.startsWith("asset-")
+    ? `/facilities#equipment-${key}`
+    : `/facilities?platform=${key}#featured-platform`;
+}
+
 export function selectConfigured<T extends Record<string, unknown>>(
   items: T[],
   ids: unknown[],

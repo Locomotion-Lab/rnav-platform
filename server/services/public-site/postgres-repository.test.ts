@@ -2,35 +2,24 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createPostgresPublicSiteRepository } from "./postgres-repository.js";
 
-test("public repository preserves publication fields, links, and bigint facility ids", async () => {
+test("public repository preserves bigint facility ids", async () => {
   const queryable = { async query(sql: string) {
-    if (sql.includes("FROM research_items ")) return { rows: [{ id: "paper-1", sort_order: 0, image_src: "/paper.jpg", image_asset_id: "11111111-1111-4111-8111-111111111111", pdf_src: "/paper.pdf", pdf_asset_id: "22222222-2222-4222-8222-222222222222" }] };
-    if (sql.includes("FROM research_item_links")) return { rows: [{ research_item_id: "paper-1", sort_order: 0, label_zh: "项目", label_en: "Project", href: "/paper", icon: "link", variant: "primary" }] };
     if (sql.includes("FROM facility_items")) return { rows: [{ id: "9223372036854775807", category_key: "quadrupeds", sort_order: 0, image_src: "/robot.jpg", image_asset_id: "33333333-3333-4333-8333-333333333333" }] };
     return { rows: [] };
   } };
   const repository = createPostgresPublicSiteRepository(queryable as never);
-  const [research, facilities] = await Promise.all([repository.getResearchItems(), repository.getFacilityItems()]);
-  assert.equal(research[0].links[0].variant, "primary");
-  assert.equal(research[0].image.assetId, "11111111-1111-4111-8111-111111111111");
-  assert.equal(research[0].pdf.assetId, "22222222-2222-4222-8222-222222222222");
+  const [facilities] = await Promise.all([repository.getFacilityItems()]);
   assert.equal(facilities[0].id, "9223372036854775807");
 });
 
 test("public repository preserves asset-only and src-only media references outside member profiles", async () => {
   const queryable = { async query(sql: string) {
-    if (sql.includes("FROM research_items ")) return { rows: [
-      { id: "asset-paper", sort_order: 0, image_asset_id: "11111111-1111-4111-8111-111111111111", image_src: null, pdf_asset_id: "22222222-2222-4222-8222-222222222222", pdf_src: "" },
-      { id: "src-paper", sort_order: 1, image_asset_id: null, image_src: "/paper.jpg", pdf_asset_id: null, pdf_src: "/paper.pdf" },
-    ] };
     if (sql.includes("FROM news_items")) return { rows: [{ id: "news", sort_order: 0, image_asset_id: null, image_src: "/news.jpg" }] };
     if (sql.includes("FROM facility_items")) return { rows: [{ id: "20", category_key: "quadrupeds", sort_order: 0, image_asset_id: "55555555-5555-4555-8555-555555555555", image_src: null }] };
     return { rows: [] };
   } };
   const repository = createPostgresPublicSiteRepository(queryable as never);
-  const [research, news, facilities] = await Promise.all([repository.getResearchItems(), repository.getNewsItems(), repository.getFacilityItems()]);
-  assert.equal(research[0].image.assetId, "11111111-1111-4111-8111-111111111111");
-  assert.equal(research[1].image.src, "/paper.jpg");
+  const [news, facilities] = await Promise.all([repository.getNewsItems(), repository.getFacilityItems()]);
   assert.equal(news[0].image.src, "/news.jpg");
   assert.equal(facilities[0].image.assetId, "55555555-5555-4555-8555-555555555555");
 });
@@ -105,7 +94,7 @@ test("former postdocs map to teachers with a doctorate", async () => {
   assert.deepEqual(member.enrollmentYear, { zh: "", en: "" });
 });
 
-test("public member detail is privacy-gated and loads distinct accepted final publications in two queries", async () => {
+test("public member detail is privacy-gated without querying historical papers", async () => {
   const calls: Array<{ sql: string; values?: unknown[] }> = [];
   const queryable = { async query(sql: string, values?: unknown[]) {
     calls.push({ sql, values });
@@ -116,24 +105,15 @@ test("public member detail is privacy-gated and loads distinct accepted final pu
       enrollment_year: "2024", graduation_year: "", bio_zh: "Private bio", bio_en: "", major_zh: "", major_en: "",
       thesis_zh: "", thesis_en: "", destination_zh: "", destination_en: "", personal_links: [], email: "private@example.com", phone: "private-phone",
     }] };
-    if (sql.includes("WITH final_ids")) return { rows: [{
-      id: "paper-1", sort_order: 0, title_zh: "", title_en: "A Paper", publication_year: 2025,
-      venue_zh: "", venue_en: "Journal", publication_type: "journal", topic: "navigation",
-      public_authors: [{ name: { zh: "", en: "Alice" }, highlight: true }],
-      public_links: [{ label: { zh: "DOI", en: "DOI" }, href: "https://doi.org/10.1/example", icon: "doi", variant: "" }],
-    }] };
     return { rows: [] };
   } };
   const detail = await createPostgresPublicSiteRepository(queryable as never).getTeamMemberProfile!("alice");
-  assert.equal(calls.length, 2);
+  assert.equal(calls.length, 1);
   assert.equal(calls[0].values?.[0], "alice");
   assert.match(calls[0].sql, /public_visible=true/);
   assert.match(calls[0].sql, /account_kind='person'/);
-  assert.match(calls[1].sql, /SELECT DISTINCT id FROM final_ids/);
-  assert.match(calls[1].sql, /decision='accepted'/);
-  assert.match(calls[1].sql, /mergedIntoResearchItemId/);
   assert.deepEqual(detail?.member.name, { zh: "张三", en: "" });
-  assert.equal(detail?.publications.length, 1);
+  assert.equal(detail?.publications.length, 0);
   assert.equal(JSON.stringify(detail).includes("private@example.com"), false);
   assert.equal(JSON.stringify(detail).includes("Private bio"), false);
 });

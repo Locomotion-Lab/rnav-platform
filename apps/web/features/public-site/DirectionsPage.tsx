@@ -1,4 +1,5 @@
 "use client";
+import { FacilityTeasers } from "./ui4/FacilityTeasers";
 import { useLanguage } from "./LanguageProvider";
 import { getLocalizedText } from "./i18n";
 import {
@@ -8,45 +9,23 @@ import {
   Heading,
   Hero,
   Media,
-  Publication,
   Tag,
 } from "./ui4/Primitives";
 import { flattenFacilities, publishedItems } from "./ui4/content";
 
 export function DirectionsPage({
   directions,
-  research,
   facilities,
 }: {
   directions: any;
-  research: any;
   facilities: any;
 }) {
   const { locale } = useLanguage();
   const zh = locale === "zh",
     text = (value: unknown) => getLocalizedText(value, locale);
   const platforms = flattenFacilities(facilities),
-    areas = publishedItems<any>(directions.directions ?? []),
-    papers = publishedItems<any>(research.publications ?? []);
-  const topicFor = (area: any) =>
-    area.topicKey ||
-    (research.topicOrder ?? []).find((key: string) =>
-      key
-        .split("-")
-        .some(
-          (token) =>
-            token.length > 3 &&
-            `${text(area.title)} ${area.title?.en ?? ""}`
-              .toLowerCase()
-              .includes(token),
-        ),
-    ) ||
-    "";
-  const related = papers
-    .filter((paper) =>
-      areas.some((area) => topicFor(area) && topicFor(area) === paper.topic),
-    )
-    .slice(0, 4);
+    areas = publishedItems<any>(directions.directions ?? []);
+  const scenarios = areas.filter((area) => text(area.scenario) && text(area.scenario) !== text(area.description));
   return (
     <main>
       <Hero
@@ -60,8 +39,8 @@ export function DirectionsPage({
         <Action href="#directions">
           {zh ? "探索研究方向" : "Explore directions"}
         </Action>
-        <Action href="/research" secondary>
-          {zh ? "查看论文成果" : "Publications"}
+        <Action href="/facilities" secondary>
+          {zh ? "查看实验平台" : "Facilities"}
         </Action>
       </Hero>
       <section id="directions" className="v41-wrap v41-section">
@@ -80,10 +59,7 @@ export function DirectionsPage({
               className="v41-direction-card"
             >
               <Media
-                image={
-                  area.image ||
-                  platforms[index % Math.max(platforms.length, 1)]?.image
-                }
+                image={area.image}
                 alt={text(area.title)}
               />
               <div className="v41-card-body">
@@ -100,16 +76,6 @@ export function DirectionsPage({
                 {area.capability && (
                   <p className="v41-capability">{text(area.capability)}</p>
                 )}
-                <Action
-                  href={
-                    topicFor(area)
-                      ? `/research?topic=${encodeURIComponent(topicFor(area))}`
-                      : "#representative-work"
-                  }
-                  secondary
-                >
-                  {zh ? "相关论文" : "Related publications"}
-                </Action>
               </div>
             </article>
           ))}
@@ -122,42 +88,16 @@ export function DirectionsPage({
           </Empty>
         )}
       </section>
-      <section id="representative-work" className="v41-band">
-        <div className="v41-wrap v41-section">
-          <Heading
-            title={zh ? "代表性成果" : "Representative work"}
-            eyebrow="REPRESENTATIVE WORK"
-            href="/research"
-            action={zh ? "全部成果" : "All publications"}
-          />
-          <div className="v41-work-grid">
-            {related.length ? (
-              related.map((item) => (
-                <Publication item={item} locale={locale} key={item.id} />
-              ))
-            ) : (
-              <Empty>
-                {zh
-                  ? "相关正式成果发布后将在这里展示。"
-                  : "Related publications will appear here when published."}
-              </Empty>
-            )}
-          </div>
-        </div>
-      </section>
-      <section className="v41-wrap v41-section">
+      {scenarios.length > 0 && <section className="v41-wrap v41-section">
         <Heading
           title={zh ? "应用场景与研究问题" : "Scenarios and research questions"}
           eyebrow="APPLICATION SCENARIOS"
         />
         <div className="v41-scenario-grid">
-          {areas.map((area, index) => (
+          {scenarios.map((area, index) => (
             <article key={index}>
               <Media
-                image={
-                  area.image ||
-                  platforms[index % Math.max(platforms.length, 1)]?.image
-                }
+                image={area.image}
                 alt={text(area.title)}
               />
               <div>
@@ -167,7 +107,8 @@ export function DirectionsPage({
             </article>
           ))}
         </div>
-      </section>
+      </section>}
+      <FacilityTeasers items={platforms.slice(0, 4)} />
       <ContactCta locale={locale} />
     </main>
   );

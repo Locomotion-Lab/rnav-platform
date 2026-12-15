@@ -2,7 +2,6 @@ import { PublicPage } from "@/features/public-site/PublicPage";
 import { fallbackBootstrap, getPublicData } from "@/features/public-site/data";
 import {
   directionsFallback,
-  researchFallback,
   facilitiesFallback,
 } from "@/features/public-site/fallbacks";
 import { publicMetadata } from "@/lib/publicMetadata";
@@ -15,20 +14,18 @@ export const metadata = publicMetadata(
 );
 
 export default async function Page() {
-  const [bootstrap, directions, research, facilities] = await Promise.all([
+  const [bootstrap, directions, facilities] = await Promise.all([
     getPublicData("bootstrap", fallbackBootstrap),
     getPublicData("directions", directionsFallback),
-    getPublicData("research", researchFallback),
     getPublicData("facilities", facilitiesFallback),
   ]);
   return (
     <PublicPage
       bootstrap={bootstrap}
-      degraded={directions.degraded || research.degraded || facilities.degraded}
+      degraded={directions.degraded || facilities.degraded}
     >
       <DirectionsPage
         directions={directions.data}
-        research={research.data}
         facilities={facilities.data}
       />
     </PublicPage>

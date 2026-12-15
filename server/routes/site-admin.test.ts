@@ -15,7 +15,6 @@ async function request(method: string, path: string, options: { user?: Authentic
   const service = {
     getSnapshot: async () => ({ pages: {}, researchItems: { items: [], updatedAt: "0" }, newsItems: { items: [], updatedAt: "0" }, facilityItems: { items: [], updatedAt: "0" }, contactItems: { items: {}, updatedAt: "0" } }),
     replacePage: async () => { calls.push("page"); return "1"; },
-    replaceResearchItems: async () => { calls.push("research"); return "1"; },
     replaceNewsItems: async () => { calls.push("news"); if (options.mutationError) throw options.mutationError; return "1"; },
     replaceFacilityItems: async () => { calls.push("facility"); return "1"; },
     replaceContactItems: async () => { calls.push("contact"); return "1"; }
@@ -110,13 +109,13 @@ test("invalid contact entries return 400 before the service runs", async () => {
   assert.deepEqual(response.calls, []);
 });
 
-test("invalid collection UUIDs return 400 before the service runs", async () => {
+test("retired paper writes return 404 before the service runs", async () => {
   const invalidUuid = await request("PUT", "/api/site-admin/research-items", {
     user: user(["site.content.write"]),
     body: { items: [{ id: "paper-1", image: { assetId: "nope", src: "/paper.jpg" } }], expectedUpdatedAt: "0" },
     origin: "same-origin"
   });
-  assert.equal(invalidUuid.statusCode, 400);
+  assert.equal(invalidUuid.statusCode, 404);
   assert.deepEqual(invalidUuid.calls, []);
 
 });

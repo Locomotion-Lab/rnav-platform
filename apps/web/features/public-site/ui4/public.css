@@ -457,12 +457,6 @@
 .public-site .v41-filter-bar > label:last-child {
   max-width: 280px;
 }
-.public-site .v41-publications-layout {
-  display: grid;
-  grid-template-columns: 240px minmax(0, 1fr);
-  gap: 24px;
-  padding-bottom: 28px;
-}
 .public-site .v41-taxonomy {
   background: white;
   border: 1px solid #dde7f1;
@@ -536,11 +530,6 @@
   border-bottom: 1px solid #dae4ef;
   padding-bottom: 8px;
   margin-bottom: 12px;
-}
-.public-site .v41-paper-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
 }
 .public-site .v41-reset {
   margin-top: 16px;
@@ -832,8 +821,8 @@
 }
 .public-site .v41-facility-teasers {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 20px;
 }
 .public-site .v41-facility-teaser {
   background: white;
@@ -842,11 +831,11 @@
   overflow: hidden;
 }
 .public-site .v41-facility-teaser .v41-media {
-  aspect-ratio: 1.35;
+  aspect-ratio: 16 / 10;
 }
 .public-site .v41-facility-teaser h3 {
-  padding: 10px 12px;
-  font-size: 12px;
+  padding: 16px;
+  font-size: 16px;
   font-weight: 650;
   display: flex;
   justify-content: space-between;
@@ -1128,37 +1117,6 @@
 .public-site .v41-cta a {
   flex-shrink: 0;
 }
-.public-site .v41-paper {
-  border: 1px solid #e2eaf3;
-  border-radius: 7px;
-  background: white;
-  padding: 16px;
-  display: grid;
-  gap: 14px;
-  grid-template-columns: 85px minmax(0, 1fr);
-}
-.public-site .v41-paper .v41-media {
-  aspect-ratio: 1;
-  border-radius: 4px;
-  align-self: start;
-}
-.public-site .v41-paper h3 {
-  font-size: 15px;
-  line-height: 1.55;
-  font-weight: 650;
-  margin-top: 6px;
-}
-.public-site .v41-paper-featured {
-  grid-template-columns: 35% minmax(0, 1fr);
-  padding: 22px;
-  gap: 24px;
-}
-.public-site .v41-paper-featured .v41-media {
-  aspect-ratio: 4/3;
-}
-.public-site .v41-paper-featured h3 {
-  font-size: 22px;
-}
 .public-site .v41-muted {
   font-size: 12px;
   color: #506989;
@@ -1240,9 +1198,6 @@
   }
   .public-site .v41-filter-chips {
     flex-basis: 35%;
-  }
-  .public-site .v41-publications-layout {
-    grid-template-columns: 1fr;
   }
   .public-site .v41-desktop-taxonomy {
     display: none;
@@ -1328,9 +1283,6 @@
   .public-site .v41-equipment-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .public-site .v41-paper-grid {
-    grid-template-columns: 1fr;
-  }
   .public-site .v41-filter-bar > label {
     flex: 1 1 100px;
     min-width: 0;
@@ -1411,9 +1363,6 @@
     flex-direction: column;
     align-items: start;
     gap: 18px;
-  }
-  .public-site .v41-paper-featured {
-    grid-template-columns: 1fr;
   }
 }
 
@@ -1598,31 +1547,6 @@
   bottom: 0;
   max-width: 42%;
   pointer-events: none;
-}
-
-.public-site .v41-paper-featured {
-  grid-template-columns: minmax(240px, 42%) minmax(0, 1fr);
-  align-items: center;
-  overflow: visible;
-  border: 0;
-  background: transparent;
-  padding: 0 0 0 14px;
-  gap: 0;
-}
-.public-site .v41-paper-featured .v41-media {
-  min-height: 300px;
-  border-radius: 9px;
-  box-shadow: 0 20px 52px rgb(20 57 96 / 0.16);
-}
-.public-site .v41-paper-featured > div:last-child {
-  position: relative;
-  z-index: 1;
-  margin-left: -46px;
-  padding: 30px;
-  border: 1px solid #dce7f2;
-  border-radius: 8px;
-  background: rgb(255 255 255 / 0.96);
-  box-shadow: 0 18px 45px rgb(20 57 96 / 0.12);
 }
 .public-site .v41-featured-platform {
   grid-template-columns: minmax(280px, 1.12fr) minmax(260px, 1fr) minmax(
@@ -1872,22 +1796,16 @@
     margin: 0 8px;
     font-size: 26px;
   }
-  .public-site .v41-paper-featured,
   .public-site .v41-featured-platform,
   .public-site .v41-featured-news,
   .public-site .v41-contact-pair,
   .public-site .v41-location {
     grid-template-columns: 1fr;
   }
-  .public-site .v41-paper-featured {
-    padding: 0;
-  }
-  .public-site .v41-paper-featured .v41-media,
   .public-site .v41-featured-platform > .v41-media,
   .public-site .v41-featured-news > .v41-media {
     min-height: 220px;
   }
-  .public-site .v41-paper-featured > div:last-child,
   .public-site .v41-featured-platform > .v41-card-body,
   .public-site .v41-featured-news .v41-card-body,
   .public-site .v41-featured-news > .v41-empty,

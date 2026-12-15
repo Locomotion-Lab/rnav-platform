@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { FacilityTeasers } from "./ui4/FacilityTeasers";
 import { useLanguage } from "./LanguageProvider";
 import { getLocalizedText } from "./i18n";
 import {
@@ -10,7 +11,6 @@ import {
   Heading,
   Hero,
   Media,
-  Publication,
 } from "./ui4/Primitives";
 import {
   flattenFacilities,
@@ -33,16 +33,6 @@ export function HomePage({ data }: { data: any }) {
     home.featuredFacilityIds ?? [],
     home.featuredFacilityIds?.length ? "id" : "displayKey",
     4,
-  );
-  const publications = selectConfigured(
-    publishedItems(data.research?.publications ?? []),
-    home.featuredResearchIds?.length
-      ? home.featuredResearchIds
-      : home.featuredPublicationId
-        ? [home.featuredPublicationId]
-        : [],
-    "id",
-    3,
   );
   const members = [
     data.team?.facultyLead,
@@ -114,69 +104,7 @@ export function HomePage({ data }: { data: any }) {
         </div>
       </section>
     ),
-    work: (visible("featuredResearch") || visible("facilities")) && (
-      <section className="v41-band" key="work">
-        <div
-          className={`v41-wrap v41-section v41-pair ${!visible("featuredResearch") || !visible("facilities") ? "v41-pair-single" : ""}`}
-        >
-          {visible("featuredResearch") && (
-            <div>
-              <Heading
-                title={
-                  text(sections.featuredTitle) ||
-                  (zh ? "论文成果" : "Selected publications")
-                }
-                eyebrow="SELECTED PUBLICATIONS"
-                href="/research"
-                action={zh ? "全部成果" : "View all"}
-              />
-              <div className="v41-stack">
-                {publications.length ? (
-                  publications.map((item: any) => (
-                    <Publication item={item} locale={locale} key={item.id} />
-                  ))
-                ) : (
-                  <Empty>
-                    {zh
-                      ? "正式论文成果发布后将在这里展示。"
-                      : "Published research will appear here when available."}
-                  </Empty>
-                )}
-              </div>
-            </div>
-          )}
-          {visible("facilities") && (
-            <div>
-              <Heading
-                title={zh ? "实验平台" : "Experimental platforms"}
-                eyebrow="EXPERIMENTAL PLATFORMS"
-                href="/facilities"
-                action={zh ? "查看全部" : "View all"}
-              />
-              <div className="v41-facility-teasers">
-                {selectedFacilities.map((item) => (
-                  <Link
-                    className="v41-facility-teaser"
-                    href="/facilities"
-                    key={item.displayKey}
-                  >
-                    <Media image={item.image} alt={text(item.title)} />
-                    <h3>
-                      {text(item.title)} <span aria-hidden="true">→</span>
-                    </h3>
-                  </Link>
-                ))}
-              </div>
-              {!selectedFacilities.length && (
-                <Empty>
-                  {zh ? "暂无公开实验平台" : "No public platforms yet"}
-                </Empty>
-              )}
-            </div>
-          )}
-        </div>
-      </section>
-    ),
+    work: visible("facilities") && <FacilityTeasers key="work" items={selectedFacilities} />,
     people: (visible("members") || visible("news")) && (
       <section
         className={`v41-wrap v41-section v41-pair ${!visible("members") || !visible("news") ? "v41-pair-single" : ""}`}
@@ -291,14 +219,13 @@ export function HomePage({ data }: { data: any }) {
             <Action
               key={index}
               href={
-                action.href === "/research" &&
-                /方向|directions/i.test(text(action.label))
+                action.href?.split(/[?#]/)[0] === "/research"
                   ? "/directions"
                   : action.href
               }
               secondary={action.variant === "secondary"}
             >
-              {text(action.label)}
+              {action.href?.split(/[?#]/)[0] === "/research" ? (zh ? "探索研究方向" : "Explore directions") : text(action.label)}
             </Action>
           ))}
       </Hero>

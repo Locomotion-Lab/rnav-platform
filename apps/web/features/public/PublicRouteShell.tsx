@@ -3,7 +3,7 @@ import { Suspense } from "react";
 
 const navigation = [
   { href: "/", label: "首页" },
-  { href: "/research", label: "研究方向" },
+  { href: "/directions", label: "研究方向" },
   { href: "/team", label: "团队成员" },
   { href: "/facilities", label: "实验设施" },
   { href: "/news", label: "新闻动态" },
