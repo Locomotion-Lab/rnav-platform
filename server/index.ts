@@ -5,7 +5,7 @@ import { createAuthMiddleware, createPostgresAuthRepository } from "./middleware
 import { createContractRouter } from "./routes/contract.js";
 import { createAssistantRouter } from "./routes/assistant.js";
 import { createAssistantService } from "./services/assistant/assistantService.js";
-import { createVertexAiClient } from "./services/assistant/vertexAiClient.js";
+import { createLlmClient } from "./services/assistant/llmClient.js";
 import { createYuqueClient } from "./services/assistant/yuqueClient.js";
 import { createPublisherService } from "./services/public-site/publisher-service.js";
 import { createPublicationsRouter } from "./routes/publications.js";
@@ -52,12 +52,24 @@ const assistantService = createAssistantService({
     token: env.yuqueToken,
     excludedPathPrefixes: env.yuqueExcludedPathPrefixes,
   }),
-  vertexAi: createVertexAiClient({
-    credentialsFile: env.vertexAiCredentialsFile,
-    credentialsJson: env.vertexAiCredentialsJson,
-    projectId: env.vertexAiProjectId,
-    location: env.vertexAiLocation,
-    model: env.vertexAiModel,
+  llm: createLlmClient({
+    provider: env.llmProvider,
+    openAiCompatible: {
+      baseUrl: env.llmBaseUrl,
+      apiKey: env.llmApiKey,
+      model: env.llmModel,
+    },
+    googleAiStudio: {
+      apiKey: env.geminiApiKey,
+      model: env.geminiModel,
+    },
+    vertexAi: {
+      credentialsFile: env.vertexAiCredentialsFile,
+      credentialsJson: env.vertexAiCredentialsJson,
+      projectId: env.vertexAiProjectId,
+      location: env.vertexAiLocation,
+      model: env.vertexAiModel,
+    },
   }),
   pool,
 });

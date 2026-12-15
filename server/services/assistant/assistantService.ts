@@ -1,7 +1,8 @@
 import type { Pool } from "pg";
 import type { LabAssetsService } from "../lab-assets/labAssetsService.js";
 import type { PublicSiteService } from "../public-site/service.js";
-import type { VertexAiClient, VertexAiMessage } from "./vertexAiClient.js";
+import type { LlmClient, LlmMessage, LlmProvider } from "./llmClient.js";
+import type { VertexAiClient } from "./vertexAiClient.js";
 import type { YuqueClient } from "./yuqueClient.js";
 
 export type AssistantSource = {
@@ -22,7 +23,7 @@ export type AssistantChatActor = {
 
 export type AssistantChatResult = {
   answer: string;
-  mode: "vertex-ai" | "retrieval-only";
+  mode: LlmProvider | "retrieval-only";
   model: string;
   sources: AssistantSource[];
   notice?: string;
@@ -116,10 +117,20 @@ export function createAssistantService(dependencies: {
   assets: Pick<LabAssetsService, "getSnapshot">;
   publicSite?: Pick<PublicSiteService, "getTeam">;
   yuque: YuqueClient;
-  vertexAi: VertexAiClient;
+  llm?: LlmClient;
+  vertexAi?: VertexAiClient;
   pool?: Pick<Pool, "query">;
 }) {
-  const { assets, publicSite, yuque, vertexAi, pool } = dependencies;
+  const { assets, publicSite, yuque, pool } = dependencies;
+  const llm: LlmClient = dependencies.llm ?? {
+    provider: "vertex-ai",
+    model: dependencies.vertexAi?.model ?? "gemini-2.5-flash",
+    isConfigured: () => dependencies.vertexAi?.isConfigured() ?? false,
+    generateAnswer: (input) => {
+      if (!dependencies.vertexAi) throw new Error("LLM client not configured");
+      return dependencies.vertexAi.generateAnswer(input);
+    },
+  };
 
   async function searchEquipmentAndPlatforms(actorId: string, query: string, terms: string[]) {
     const snapshot = await assets.getSnapshot({ id: actorId, canManage: false });
@@ -266,9 +277,9 @@ export function createAssistantService(dependencies: {
           { id: "remote-use" as const, status: "unconfigured" as const },
         ],
         model: {
-          provider: "vertex-ai" as const,
-          configured: vertexAi.isConfigured(),
-          model: vertexAi.model,
+          provider: llm.provider,
+          configured: llm.isConfigured(),
+          model: llm.model,
         },
         canRequestChanges: user.baseTier === "super",
         writeToolsEnabled: false as const,
@@ -281,7 +292,7 @@ export function createAssistantService(dependencies: {
     },
     async chat(input: {
       message: string;
-      history: VertexAiMessage[];
+      history: LlmMessage[];
       actor: AssistantChatActor;
     }): Promise<AssistantChatResult> {
       const terms = extractTerms(input.message);
@@ -301,33 +312,33 @@ export function createAssistantService(dependencies: {
         : "【检索来源】无匹配结果。";
 
       let answer: string;
-      let mode: "vertex-ai" | "retrieval-only" = "retrieval-only";
+      let mode: LlmProvider | "retrieval-only" = "retrieval-only";
       let notice: string | undefined;
 
-      if (vertexAi.isConfigured()) {
+      if (llm.isConfigured()) {
         try {
-          answer = await vertexAi.generateAnswer({
+          answer = await llm.generateAnswer({
             systemPrompt: SYSTEM_PROMPT,
             history: input.history,
             message: input.message,
             context,
           });
-          mode = "vertex-ai";
+          mode = llm.provider;
         } catch {
           answer = buildRetrievalFallback(
             input.message,
             sources,
-            "Vertex AI 暂时不可用，已自动降级为只读检索摘要模式。",
+            "大模型服务暂时不可用，已自动降级为只读检索摘要模式。",
           );
-          notice = "Vertex AI 暂时不可用，已降级为只读检索摘要。";
+          notice = "大模型服务暂时不可用，已降级为只读检索摘要。";
         }
       } else {
         answer = buildRetrievalFallback(
           input.message,
           sources,
-          "当前未配置 Vertex AI 凭证，已使用只读检索摘要模式返回结果。",
+          "当前未配置大模型凭证，已使用只读检索摘要模式返回结果。",
         );
-        notice = "未配置 Vertex AI 凭证，当前为只读检索摘要模式。";
+        notice = "未配置大模型凭证，当前为只读检索摘要模式。";
       }
 
       if (pool) {
@@ -337,7 +348,7 @@ export function createAssistantService(dependencies: {
         ).catch(() => {});
       }
 
-      return { answer, mode, model: vertexAi.model, sources, notice };
+      return { answer, mode, model: llm.model, sources, notice };
     },
   };
 }

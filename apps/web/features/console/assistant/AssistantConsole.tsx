@@ -10,15 +10,23 @@ type SourceStatus = {
   href?: string;
 };
 
+type LlmProvider = "vertex-ai" | "google-ai-studio" | "openai-compatible";
+
 type Capabilities = {
   sources: SourceStatus[];
   model?: {
-    provider: "vertex-ai";
+    provider: LlmProvider;
     configured: boolean;
     model: string;
   };
   canRequestChanges: boolean;
   writeToolsEnabled: false;
+};
+
+const providerLabels: Record<LlmProvider, string> = {
+  "vertex-ai": "Vertex AI",
+  "google-ai-studio": "Google AI Studio",
+  "openai-compatible": "OpenAI 兼容",
 };
 
 type AssistantSource = {
@@ -35,7 +43,7 @@ type ChatMessage = {
   id: string;
   role: "user" | "assistant";
   content: string;
-  mode?: "vertex-ai" | "retrieval-only";
+  mode?: LlmProvider | "retrieval-only";
   model?: string;
   notice?: string;
   sources?: AssistantSource[];
@@ -115,7 +123,7 @@ export function AssistantConsole() {
       });
       const payload = (await response.json().catch(() => ({}))) as {
         answer?: string;
-        mode?: "vertex-ai" | "retrieval-only";
+        mode?: LlmProvider | "retrieval-only";
         model?: string;
         notice?: string;
         sources?: AssistantSource[];
@@ -196,7 +204,7 @@ export function AssistantConsole() {
             ))}
             {capabilities.model ? (
               <ConsoleStatusBadge tone={capabilities.model.configured ? "info" : "neutral"}>
-                Vertex AI ({capabilities.model.model})：
+                {providerLabels[capabilities.model.provider]} ({capabilities.model.model})：
                 {capabilities.model.configured ? "已就绪" : "检索摘要模式"}
               </ConsoleStatusBadge>
             ) : null}
@@ -240,7 +248,9 @@ export function AssistantConsole() {
               </span>
               {message.role === "assistant" && message.mode ? (
                 <span className="text-slate-400">
-                  {message.mode === "vertex-ai" ? `Vertex AI · ${message.model ?? ""}` : "只读检索摘要"}
+                  {message.mode === "retrieval-only"
+                    ? "只读检索摘要"
+                    : `${providerLabels[message.mode]} · ${message.model ?? ""}`}
                 </span>
               ) : null}
             </div>

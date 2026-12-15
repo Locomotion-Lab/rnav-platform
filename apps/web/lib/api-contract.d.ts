@@ -68,5 +68,5 @@ export type PublicationReview = { "id": string; "currentId": string; "sha256": s
 export type PublicationApproval = { "id": string; "sha256": string; "approved": true };
 export type approvePublicationSchema = { "sha256": string };
 export type activatePublicationSchema = { "expectedCurrent": "none" | string };
-export type AssistantCapabilities = { "sources": Array<{ "id": "equipment" | "yuque" | "remote-use"; "status": "available" | "forbidden" | "unconfigured"; "href"?: string }>; "model"?: { "provider": "vertex-ai"; "configured": boolean; "model": string }; "canRequestChanges": boolean; "writeToolsEnabled": false };
+export type AssistantCapabilities = { "sources": Array<{ "id": "equipment" | "yuque" | "remote-use"; "status": "available" | "forbidden" | "unconfigured"; "href"?: string }>; "model"?: { "provider": "vertex-ai" | "google-ai-studio" | "openai-compatible"; "configured": boolean; "model": string }; "canRequestChanges": boolean; "writeToolsEnabled": false };
 export type AssistantEquipment = { "items": Array<{ "manualUrl"?: string; "tutorialUrl"?: string; "storageLocation"?: string | null; "code": string; "name": { "zh": string; "en": string }; "manufacturer"?: string; "model": string; "condition"?: "normal" | "maintenance" | "retired"; "currentPlatformCode": string | null }> };

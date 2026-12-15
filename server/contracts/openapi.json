@@ -14085,7 +14085,11 @@
             "properties": {
               "provider": {
                 "type": "string",
-                "const": "vertex-ai"
+                "enum": [
+                  "vertex-ai",
+                  "google-ai-studio",
+                  "openai-compatible"
+                ]
               },
               "configured": {
                 "type": "boolean"

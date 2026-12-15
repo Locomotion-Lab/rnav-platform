@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import test from "node:test";
 import { createAssistantService } from "./assistantService.js";
+import { createGoogleAiStudioClient, createLlmClient, createOpenAiCompatibleClient } from "./llmClient.js";
 import { createVertexAiClient } from "./vertexAiClient.js";
 import { createYuqueClient } from "./yuqueClient.js";
 
@@ -153,4 +154,41 @@ test("assistant service combines authorized sources, cites links, and falls back
   });
   assert.equal(alumniResult.sources.some((s) => s.kind === "equipment"), false);
   assert.equal(alumniResult.sources.some((s) => s.kind === "yuque"), true);
+});
+
+test("unified llm client supports DeepSeek/OpenAI-compatible, Google AI Studio, and auto selection", async () => {
+  const openAiCalls: string[] = [];
+  const deepseek = createOpenAiCompatibleClient({
+    baseUrl: "https://api.deepseek.com/v1",
+    apiKey: "sk-test",
+    model: "deepseek-chat",
+    fetchImpl: (async (url: string | URL) => {
+      openAiCalls.push(String(url));
+      return new Response(JSON.stringify({
+        choices: [{ message: { content: "DeepSeek 回复 [1]" } }],
+      }), { status: 200 });
+    }) as typeof fetch,
+  });
+  assert.equal(deepseek.isConfigured(), true);
+  assert.equal(await deepseek.generateAnswer({ systemPrompt: "s", history: [], message: "q", context: "c" }), "DeepSeek 回复 [1]");
+  assert.equal(openAiCalls[0], "https://api.deepseek.com/v1/chat/completions");
+
+  const aiStudioCalls: string[] = [];
+  const aiStudio = createGoogleAiStudioClient({
+    apiKey: "AIza-test",
+    model: "gemini-2.5-flash",
+    fetchImpl: (async (url: string | URL) => {
+      aiStudioCalls.push(String(url));
+      return new Response(JSON.stringify({
+        candidates: [{ content: { parts: [{ text: "AI Studio 回复 [1]" }] } }],
+      }), { status: 200 });
+    }) as typeof fetch,
+  });
+  assert.equal(aiStudio.isConfigured(), true);
+  assert.equal(await aiStudio.generateAnswer({ systemPrompt: "s", history: [], message: "q", context: "c" }), "AI Studio 回复 [1]");
+  assert.equal(aiStudioCalls[0], "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent");
+
+  assert.equal(createLlmClient({ provider: "auto", openAiCompatible: { apiKey: "sk-test" }, googleAiStudio: { apiKey: "AIza" } }).provider, "openai-compatible");
+  assert.equal(createLlmClient({ provider: "auto", googleAiStudio: { apiKey: "AIza" } }).provider, "google-ai-studio");
+  assert.equal(createLlmClient({ provider: "vertex-ai", openAiCompatible: { apiKey: "sk-test" } }).provider, "vertex-ai");
 });

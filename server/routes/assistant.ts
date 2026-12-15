@@ -23,7 +23,7 @@ export const assistantCapabilitiesSchema = z.object({
     href: z.string().optional(),
   })),
   model: z.object({
-    provider: z.literal("vertex-ai"),
+    provider: z.enum(["vertex-ai", "google-ai-studio", "openai-compatible"]),
     configured: z.boolean(),
     model: z.string(),
   }).optional(),
