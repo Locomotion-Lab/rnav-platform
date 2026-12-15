@@ -14,6 +14,7 @@ export const revisionSchema = postgresBigintSchema(/^\d+$/, "Revision exceeds Po
 export const codeParamSchema = codeSchema;
 export const noteIdParamSchema = postgresBigintSchema(/^[1-9]\d*$/, "Note id exceeds PostgreSQL bigint range");
 export const requestIdParamSchema = z.string().uuid();
+export const maintenanceIdParamSchema = z.string().uuid();
 
 export const platformTypeSchema = z.object({
   code: codeSchema,
@@ -87,6 +88,60 @@ export const usageReviewSchema = z.object({
   expectedRevision: revisionSchema,
 }).strict();
 
+export const usageCancelSchema = z.object({
+  expectedRevision: revisionSchema,
+}).strict();
+
+export const assetReturnSchema = z.object({
+  note: text(2_000).default(""),
+  storageLocation: text(500).nullable().optional(),
+  expectedRevision: revisionSchema,
+}).strict();
+
+const isoTimestamp = z.string().datetime({ offset: true });
+const attachmentIdsSchema = z.array(z.string().uuid()).max(20).default([])
+  .refine((ids) => new Set(ids).size === ids.length, "附件不能重复");
+
+export const maintenanceCreateSchema = z.object({
+  maintainerUserId: z.string().uuid().nullable().default(null),
+  maintainerName: text(200).default(""),
+  startedAt: isoTimestamp.optional(),
+  endedAt: isoTimestamp.nullable().optional(),
+  faultDescription: text(5_000).min(1, "请填写故障描述"),
+  resolutionNote: text(5_000).default(""),
+  attachmentAssetIds: attachmentIdsSchema,
+  expectedRevision: revisionSchema,
+}).strict().superRefine((value, context) => {
+  if (value.startedAt && value.endedAt && Date.parse(value.endedAt) < Date.parse(value.startedAt)) {
+    context.addIssue({ code: "custom", path: ["endedAt"], message: "维修结束时间不能早于开始时间" });
+  }
+});
+
+export const maintenanceUpdateSchema = z.object({
+  status: z.enum(["open", "completed"]),
+  maintainerUserId: z.string().uuid().nullable().default(null),
+  maintainerName: text(200).default(""),
+  startedAt: isoTimestamp,
+  endedAt: isoTimestamp.nullable().default(null),
+  faultDescription: text(5_000).min(1, "请填写故障描述"),
+  resolutionNote: text(5_000).default(""),
+  attachmentAssetIds: attachmentIdsSchema,
+  restoreNormal: z.boolean().default(true),
+  expectedRevision: revisionSchema,
+}).strict().superRefine((value, context) => {
+  if (value.status === "open" && value.endedAt) {
+    context.addIssue({ code: "custom", path: ["endedAt"], message: "进行中的维修记录不能设置结束时间" });
+  }
+  if (value.endedAt && Date.parse(value.endedAt) < Date.parse(value.startedAt)) {
+    context.addIssue({ code: "custom", path: ["endedAt"], message: "维修结束时间不能早于开始时间" });
+  }
+});
+
+export const auditLogQuerySchema = z.object({
+  assetCode: codeSchema.optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+}).strict();
+
 export const noteSchema = z.object({ content: localizedTextSchema, sortOrder: sortOrderSchema }).strict();
 export const pageSchema = z.custom<Record<string, unknown>>(
   (value) => Boolean(value && typeof value === "object" && !Array.isArray(value)),
@@ -153,6 +208,10 @@ export type LabAsset = z.input<typeof assetSchema>;
 export type LabNote = z.infer<typeof noteSchema>;
 export type UsageRequestInput = z.infer<typeof usageRequestSchema>;
 export type UsageReviewInput = z.infer<typeof usageReviewSchema>;
+export type AssetReturnInput = z.infer<typeof assetReturnSchema>;
+export type MaintenanceCreateInput = z.infer<typeof maintenanceCreateSchema>;
+export type MaintenanceUpdateInput = z.infer<typeof maintenanceUpdateSchema>;
+export type AuditLogQueryInput = z.infer<typeof auditLogQuerySchema>;
 export type AssetBatchInput = z.infer<typeof assetBatchRequestSchema>;
 export type AssetImportRow = z.infer<typeof assetImportRowSchema>;
 export type AssetImportInput = z.infer<typeof assetImportRequestSchema>;

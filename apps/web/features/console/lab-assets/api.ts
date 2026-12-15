@@ -10,7 +10,10 @@ const statusMessages: Record<number, string> = {
 
 export function parseLabAssetsError(payload: unknown, status: number) {
   const data = payload && typeof payload === "object" ? payload as { error?: unknown; issues?: unknown } : {};
-  const message = status === 409 ? statusMessages[409] : typeof data.error === "string" ? data.error : statusMessages[status] ?? `请求失败（${status}）。`;
+  const errorText = typeof data.error === "string" && data.error.trim() ? data.error : "";
+  const message = status === 409
+    ? (errorText && errorText !== "Lab assets revision conflict" ? errorText : statusMessages[409])
+    : errorText || statusMessages[status] || `请求失败（${status}）。`;
   if (!Array.isArray(data.issues) || data.issues.length === 0) return message;
   const details = data.issues.map((issue: ErrorIssue) => {
     const path = Array.isArray(issue.path) ? issue.path.join(".") : "";
@@ -69,4 +72,13 @@ export async function validateLabAssetImport(body: Record<string, unknown>) {
 
 export function commitLabAssetImport(body: Record<string, unknown>) {
   return mutateLabAssets("/assets/import/commit", "POST", body);
+}
+
+export async function fetchLabAssetAuditLogs(assetCode?: string, limit = 30) {
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (assetCode) params.set("assetCode", assetCode);
+  const response = await fetch(`/api/lab-assets/audit-logs?${params.toString()}`, { cache: "no-store" });
+  if (!response.ok) throw new LabAssetsRequestError(await readLabAssetsError(response), response.status);
+  const payload = await response.json() as { logs?: unknown };
+  return Array.isArray(payload.logs) ? payload.logs : [];
 }

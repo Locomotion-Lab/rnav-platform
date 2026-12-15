@@ -6,6 +6,7 @@ test("lab assets errors expose validation paths and conflict guidance", () => {
   assert.equal(parseLabAssetsError({ error: "Validation failed", issues: [{ path: ["name", "zh"], message: "Required" }] }, 400), "Validation failed: name.zh - Required");
   assert.equal(parseLabAssetsError({}, 409), "数据已被其他成员更新，请重新加载后再试。");
   assert.equal(parseLabAssetsError({ error: "Lab assets revision conflict" }, 409), "数据已被其他成员更新，请重新加载后再试。");
+  assert.equal(parseLabAssetsError({ error: "维护中设备不可申请使用" }, 409), "维护中设备不可申请使用");
 });
 
 test("lab assets errors provide useful auth and availability fallbacks", () => {

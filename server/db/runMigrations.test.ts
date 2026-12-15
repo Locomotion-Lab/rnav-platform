@@ -129,8 +129,22 @@ test("getMigrationFiles returns SQL migrations in lexical order", async () => {
       "047_member_identities.sql",
       "048_media_lifecycle.sql",
       "049_asset_guides.sql",
+      "050_asset_lifecycle_closure.sql",
     ],
   );
+});
+
+test("asset lifecycle closure migration is additive, validates maintenance dates, and tracks maintenance attachments", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const migration = await readFile(new URL("./migrations/050_asset_lifecycle_closure.sql", import.meta.url), "utf8");
+  assert.match(migration, /ALTER TABLE lab_asset_usage_requests/);
+  assert.match(migration, /ADD COLUMN IF NOT EXISTS returned_at/);
+  assert.match(migration, /CREATE TABLE IF NOT EXISTS lab_asset_maintenance_records/);
+  assert.match(migration, /CREATE TABLE IF NOT EXISTS lab_asset_maintenance_attachments/);
+  assert.match(migration, /rnav_media_reference_count/);
+  assert.match(migration, /media_validate/);
+  assert.match(migration, /media_retire/);
+  assert.doesNotMatch(migration, /DROP TABLE|TRUNCATE|DROP COLUMN/i);
 });
 
 test("2.3 migrations are additive, preserve legacy relationships, and default public profiles to private",async()=>{const {readFile}=await import("node:fs/promises");const read=(name:string)=>readFile(new URL(`./migrations/${name}`,import.meta.url),"utf8");const [accounts,condition,platforms,specs,profiles,templates]=await Promise.all([read("031_user_account_kind.sql"),read("032_lab_asset_condition_components.sql"),read("033_lab_platform_attributes.sql"),read("034_lab_asset_specs.sql"),read("035_lab_asset_public_profiles.sql"),read("036_lab_type_templates.sql")]);assert.match(accounts,/ADD COLUMN IF NOT EXISTS account_kind/);assert.match(accounts,/DEFAULT 'person'/);assert.match(condition,/ADD COLUMN IF NOT EXISTS condition/);assert.match(condition,/UPDATE lab_assets SET condition=CASE status/);assert.doesNotMatch(condition,/DROP TABLE|TRUNCATE|DELETE FROM lab_assets/);assert.match(platforms,/maintainer_user_id uuid REFERENCES users\(id\) ON DELETE SET NULL/);assert.match(specs,/REFERENCES lab_assets\(id\) ON DELETE CASCADE/);assert.match(profiles,/public_visible boolean NOT NULL DEFAULT false/g);assert.match(profiles,/source_platform_id bigint REFERENCES lab_platforms\(id\) ON DELETE SET NULL/);assert.match(templates,/CREATE TABLE IF NOT EXISTS lab_platform_type_slots/);assert.match(templates,/CREATE TABLE IF NOT EXISTS lab_device_type_spec_definitions/);});

@@ -506,6 +506,93 @@ export function LabAssetsConsole({
       action === "approve" ? "申请已批准。" : "申请已驳回。",
     );
   }
+  async function cancelRequest(id: string) {
+    if (!snapshot) return false;
+    return Boolean(
+      await mutate(
+        `/usage-requests/${encodeURIComponent(id)}/cancel`,
+        "POST",
+        { expectedRevision: snapshot.revision },
+        "使用申请已撤回。",
+      ),
+    );
+  }
+  async function returnAsset(
+    assetCode: string,
+    input: { note: string; storageLocation?: string | null },
+  ) {
+    if (!snapshot) return false;
+    return Boolean(
+      await mutate(
+        `/assets/${encodeURIComponent(assetCode)}/return`,
+        "POST",
+        {
+          note: input.note,
+          storageLocation: input.storageLocation,
+          expectedRevision: snapshot.revision,
+        },
+        `${assetCode} 已归还并恢复闲置。`,
+      ),
+    );
+  }
+  async function createMaintenance(
+    assetCode: string,
+    input: {
+      maintainerUserId: string | null;
+      maintainerName: string;
+      startedAt?: string;
+      endedAt?: string | null;
+      faultDescription: string;
+      resolutionNote: string;
+      attachmentAssetIds: string[];
+    },
+  ) {
+    if (!snapshot) return false;
+    return Boolean(
+      await mutate(
+        `/assets/${encodeURIComponent(assetCode)}/maintenance`,
+        "POST",
+        { ...input, expectedRevision: snapshot.revision },
+        "维修记录已登记。",
+      ),
+    );
+  }
+  async function updateMaintenance(
+    assetCode: string,
+    recordId: string,
+    input: {
+      status: "open" | "completed";
+      maintainerUserId: string | null;
+      maintainerName: string;
+      startedAt: string;
+      endedAt: string | null;
+      faultDescription: string;
+      resolutionNote: string;
+      attachmentAssetIds: string[];
+      restoreNormal: boolean;
+    },
+  ) {
+    if (!snapshot) return false;
+    return Boolean(
+      await mutate(
+        `/assets/${encodeURIComponent(assetCode)}/maintenance/${encodeURIComponent(recordId)}`,
+        "PATCH",
+        { ...input, expectedRevision: snapshot.revision },
+        input.status === "completed" ? "维修记录已完成。" : "维修记录已更新。",
+      ),
+    );
+  }
+  async function deleteMaintenance(assetCode: string, recordId: string) {
+    if (!snapshot) return false;
+    return Boolean(
+      await mutate(
+        `/assets/${encodeURIComponent(assetCode)}/maintenance/${encodeURIComponent(recordId)}`,
+        "DELETE",
+        { expectedRevision: snapshot.revision },
+        "维修记录已删除。",
+      ),
+    );
+  }
   if (loadState === "loading")
     return (
       <section aria-busy="true">
@@ -890,6 +977,11 @@ export function LabAssetsConsole({
           }
           onImport={importAssets}
           onRequest={requestUsage}
+          onCancelRequest={cancelRequest}
+          onReturnAsset={returnAsset}
+          onCreateMaintenance={createMaintenance}
+          onUpdateMaintenance={updateMaintenance}
+          onDeleteMaintenance={deleteMaintenance}
           snapshot={snapshot}
           userId={userId}
           writable={writable}
@@ -935,11 +1027,30 @@ export function LabAssetsConsole({
                         处理意见：{request.reviewNote}
                       </p>
                     ) : null}
+                    {request.returnedAt ? (
+                      <p className="mt-1 text-sm text-emerald-700">
+                        已归还：{new Date(request.returnedAt).toLocaleString("zh-CN")}
+                        {request.returnedByName ? `（${request.returnedByName}）` : ""}
+                        {request.returnNote ? ` · ${request.returnNote}` : ""}
+                      </p>
+                    ) : null}
                   </div>
-                  <StatusBadge
-                    labels={requestStatusLabels}
-                    status={request.status}
-                  />
+                  <div className="flex items-center gap-2">
+                    <StatusBadge
+                      labels={requestStatusLabels}
+                      status={request.status}
+                    />
+                    {request.status === "pending" && (writable || request.requesterId === userId) ? (
+                      <button
+                        className={secondary}
+                        disabled={busy}
+                        onClick={() => void cancelRequest(request.id)}
+                        type="button"
+                      >
+                        撤回
+                      </button>
+                    ) : null}
+                  </div>
                 </div>
                 {writable && request.status === "pending" ? (
                   <div className="mt-4 grid gap-3 border-t border-slate-200 pt-4 md:grid-cols-[minmax(0,1fr)_auto_auto] md:items-end">

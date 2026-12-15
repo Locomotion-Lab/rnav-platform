@@ -176,4 +176,63 @@ test("members can request devices while only asset managers can review", async (
   });
   assert.equal(approved.statusCode, 200);
   assert.deepEqual(approved.calls, ["reviewUsageRequest"]);
+
+  const cancelled = await request("POST", "/api/lab-assets/usage-requests/00000000-0000-4000-8000-000000000099/cancel", {
+    user: user(["lab_assets.read"]), origin: "same-origin",
+    body: { expectedRevision: "0" },
+  });
+  assert.equal(cancelled.statusCode, 200);
+  assert.deepEqual(cancelled.calls, ["cancelUsageRequest"]);
+
+  const returned = await request("POST", "/api/lab-assets/assets/CAM-1/return", {
+    user: user(["lab_assets.read"]), origin: "same-origin",
+    body: { note: "已放回", storageLocation: "507-A", expectedRevision: "0" },
+  });
+  assert.equal(returned.statusCode, 200);
+  assert.deepEqual(returned.calls, ["returnAsset"]);
+});
+
+test("maintenance and audit log routes enforce write permission", async () => {
+  const maintBody = {
+    maintainerUserId: null,
+    maintainerName: "王工",
+    faultDescription: "IMU 漂移",
+    resolutionNote: "",
+    attachmentAssetIds: [],
+    expectedRevision: "0",
+  };
+  assert.equal((await request("POST", "/api/lab-assets/assets/CAM-1/maintenance", { user: user(["lab_assets.read"]), origin: "same-origin", body: maintBody })).statusCode, 403);
+  const created = await request("POST", "/api/lab-assets/assets/CAM-1/maintenance", { user: user(["lab_assets.write"]), origin: "same-origin", body: maintBody });
+  assert.equal(created.statusCode, 201);
+  assert.deepEqual(created.calls, ["createMaintenanceRecord"]);
+
+  const updated = await request("PATCH", "/api/lab-assets/assets/CAM-1/maintenance/00000000-0000-4000-8000-000000000088", {
+    user: user(["lab_assets.write"]), origin: "same-origin",
+    body: {
+      status: "completed",
+      maintainerUserId: null,
+      maintainerName: "王工",
+      startedAt: "2026-12-15T01:00:00.000Z",
+      endedAt: "2026-12-15T02:00:00.000Z",
+      faultDescription: "IMU 漂移",
+      resolutionNote: "标定完成",
+      attachmentAssetIds: [],
+      restoreNormal: true,
+      expectedRevision: "1",
+    },
+  });
+  assert.equal(updated.statusCode, 200);
+  assert.deepEqual(updated.calls, ["updateMaintenanceRecord"]);
+
+  const deleted = await request("DELETE", "/api/lab-assets/assets/CAM-1/maintenance/00000000-0000-4000-8000-000000000088", {
+    user: user(["lab_assets.write"]), origin: "same-origin",
+    body: { expectedRevision: "2" },
+  });
+  assert.equal(deleted.statusCode, 200);
+  assert.deepEqual(deleted.calls, ["deleteMaintenanceRecord"]);
+
+  assert.equal((await request("GET", "/api/lab-assets/audit-logs?assetCode=CAM-1", { user: user(["lab_assets.read"]) })).statusCode, 403);
+  const logs = await request("GET", "/api/lab-assets/audit-logs?assetCode=CAM-1&limit=20", { user: user(["lab_assets.write"]) });
+  assert.equal(logs.statusCode, 200);
+  assert.deepEqual(logs.calls, ["listAuditLogs"]);
 });

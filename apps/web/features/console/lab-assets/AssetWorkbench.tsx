@@ -3,7 +3,9 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { ConsoleEmptyState } from "@/features/console/ui/ConsoleEmptyState";
 import { ConsoleStatusBadge } from "@/features/console/ui/ConsoleStatusBadge";
+import { AssetAuditPanel } from "./AssetAuditPanel";
 import { AssetImportDialog } from "./AssetImportDialog";
+import { AssetMaintenancePanel } from "./AssetMaintenancePanel";
 import { AssetQrLabels } from "./AssetQrLabels";
 import { InventoryDialog } from "./InventoryDialog";
 import {
@@ -44,6 +46,39 @@ type Props = {
     createMissingDeviceTypes: boolean,
   ): Promise<boolean>;
   onRequest(assetCode: string, reason: string): Promise<boolean>;
+  onCancelRequest(requestId: string): Promise<boolean>;
+  onReturnAsset(
+    assetCode: string,
+    input: { note: string; storageLocation?: string | null },
+  ): Promise<boolean>;
+  onCreateMaintenance(
+    assetCode: string,
+    input: {
+      maintainerUserId: string | null;
+      maintainerName: string;
+      startedAt?: string;
+      endedAt?: string | null;
+      faultDescription: string;
+      resolutionNote: string;
+      attachmentAssetIds: string[];
+    },
+  ): Promise<boolean>;
+  onUpdateMaintenance(
+    assetCode: string,
+    recordId: string,
+    input: {
+      status: "open" | "completed";
+      maintainerUserId: string | null;
+      maintainerName: string;
+      startedAt: string;
+      endedAt: string | null;
+      faultDescription: string;
+      resolutionNote: string;
+      attachmentAssetIds: string[];
+      restoreNormal: boolean;
+    },
+  ): Promise<boolean>;
+  onDeleteMaintenance(assetCode: string, recordId: string): Promise<boolean>;
 };
 
 const field =
@@ -96,6 +131,9 @@ function AssetStatus({ asset }: { asset: LabAsset }) {
 
 function AssetDrawer({
   requests,
+  maintenanceRecords,
+  members,
+  revision,
   asset,
   busy,
   userId,
@@ -104,8 +142,16 @@ function AssetDrawer({
   onDelete,
   onEdit,
   onRequest,
+  onCancelRequest,
+  onReturnAsset,
+  onCreateMaintenance,
+  onUpdateMaintenance,
+  onDeleteMaintenance,
 }: {
   requests: LabAssetsSnapshot["usageRequests"];
+  maintenanceRecords: LabAssetsSnapshot["maintenanceRecords"];
+  members: LabAssetsSnapshot["members"];
+  revision: string;
   asset: LabAsset | null;
   busy: boolean;
   userId: string;
@@ -114,16 +160,32 @@ function AssetDrawer({
   onDelete(asset: LabAsset): void;
   onEdit(asset: LabAsset): void;
   onRequest(assetCode: string, reason: string): Promise<boolean>;
+  onCancelRequest(requestId: string): Promise<boolean>;
+  onReturnAsset(
+    assetCode: string,
+    input: { note: string; storageLocation?: string | null },
+  ): Promise<boolean>;
+  onCreateMaintenance: Props["onCreateMaintenance"];
+  onUpdateMaintenance: Props["onUpdateMaintenance"];
+  onDeleteMaintenance: Props["onDeleteMaintenance"];
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
-  const [tab, setTab] = useState<"details" | "usage" | "history">("details");
+  const [tab, setTab] = useState<"details" | "usage" | "history" | "maintenance" | "audit">("details");
   const [reason, setReason] = useState("");
+  const [returnNote, setReturnNote] = useState("");
+  const [returnLocation, setReturnLocation] = useState("");
 
   useEffect(() => {
+    setReturnLocation(asset?.storageLocation ?? "");
+    setReturnNote("");
+  }, [asset?.code, asset?.storageLocation]);
+
+  const assetCode = asset?.code ?? null;
+  useEffect(() => {
     const dialog = dialogRef.current;
-    if (!asset) return;
+    if (!assetCode) return;
     triggerRef.current =
       document.activeElement instanceof HTMLElement
         ? document.activeElement
@@ -134,9 +196,23 @@ function AssetDrawer({
       if (dialog?.open) dialog.close();
       triggerRef.current?.focus();
     };
-  }, [asset]);
+  }, [assetCode]);
 
   if (!asset) return null;
+  const canReturn =
+    (asset.status === "in_use" && (writable || asset.assignedUserId === userId)) ||
+    (asset.status === "lend" && writable);
+  const requestBlockedReason =
+    asset.condition === "retired" || asset.displayState === "retired"
+      ? "已报废设备不可申请使用"
+      : asset.condition === "maintenance" || asset.displayState === "maintenance"
+        ? "维护中设备不可申请使用"
+        : asset.assignedUserId === userId
+          ? "你当前正在使用该设备"
+          : "";
+  const tabs: Array<"details" | "usage" | "history" | "maintenance" | "audit"> = writable
+    ? ["details", "usage", "history", "maintenance", "audit"]
+    : ["details", "usage", "history", "maintenance"];
   return (
     <dialog
       aria-labelledby="asset-drawer-title"
@@ -175,9 +251,9 @@ function AssetDrawer({
         </header>
         <nav
           aria-label="设备详情"
-          className="flex border-b border-slate-200 px-5 sm:px-7"
+          className="flex flex-wrap border-b border-slate-200 px-5 sm:px-7"
         >
-          {(["details", "usage", "history"] as const).map((item) => (
+          {tabs.map((item) => (
             <button
               aria-current={tab === item ? "page" : undefined}
               className={`border-b-2 px-3 py-3 text-sm font-semibold ${tab === item ? "border-cyan-600 text-cyan-900" : "border-transparent text-slate-500"}`}
@@ -186,9 +262,13 @@ function AssetDrawer({
               type="button"
             >
               {
-                { details: "基本信息", usage: "使用与位置", history: "申请记录" }[
-                  item
-                ]
+                {
+                  details: "基本信息",
+                  usage: "使用与位置",
+                  history: "申请记录",
+                  maintenance: `维修履历${maintenanceRecords.length ? ` (${maintenanceRecords.length})` : ""}`,
+                  audit: "变更审计",
+                }[item]
               }
             </button>
           ))}
@@ -231,26 +311,72 @@ function AssetDrawer({
                   url && /^https:\/\//i.test(url) ? <a key={label} className={secondary} href={url}
                     target="_blank" rel="noopener noreferrer">{label} ↗</a> : null)}
               </div>
+              {canReturn ? (
+                <div className="mt-6 border border-emerald-200 bg-emerald-50/50 p-4">
+                  <h3 className="font-semibold text-slate-900">归还设备</h3>
+                  <p className="mt-1 text-xs text-slate-600">
+                    归还后设备将恢复为闲置状态，并记录归还时间与存放位置。
+                  </p>
+                  <label className="mt-3 block text-xs font-semibold text-slate-700">
+                    放回位置
+                    <input
+                      className={`${field} mt-1`}
+                      onChange={(event) => setReturnLocation(event.target.value)}
+                      placeholder="例如：507-A 柜 3 层"
+                      value={returnLocation}
+                    />
+                  </label>
+                  <label className="mt-3 block text-xs font-semibold text-slate-700">
+                    归还备注
+                    <textarea
+                      className={`${field} mt-1 min-h-16`}
+                      onChange={(event) => setReturnNote(event.target.value)}
+                      placeholder="选填：设备完好情况或交接说明"
+                      value={returnNote}
+                    />
+                  </label>
+                  <button
+                    className={`${primary} mt-3`}
+                    disabled={busy}
+                    onClick={async () => {
+                      if (
+                        await onReturnAsset(asset.code, {
+                          note: returnNote.trim(),
+                          storageLocation: returnLocation.trim() || null,
+                        })
+                      ) {
+                        setReturnNote("");
+                      }
+                    }}
+                    type="button"
+                  >
+                    确认归还设备
+                  </button>
+                </div>
+              ) : null}
               <div className="mt-8 border-t border-slate-200 pt-5">
                 <h3 className="font-semibold text-slate-900">申请使用设备</h3>
                 <p className="mt-1 text-sm leading-6 text-slate-500">
-                  闲置设备自动批准，其他状态由资产管理员审批。
+                  {requestBlockedReason || "闲置设备自动批准，其他状态由资产管理员审批。"}
                 </p>
                 <textarea
                   className={`${field} mt-3 min-h-24`}
+                  disabled={Boolean(requestBlockedReason)}
                   onChange={(event) => setReason(event.target.value)}
                   placeholder="填写使用目的或预计使用时间"
                   value={reason}
                 />
                 <button
                   className={`${secondary} mt-3`}
-                  disabled={busy || asset.assignedUserId === userId}
+                  disabled={busy || Boolean(requestBlockedReason)}
                   onClick={async () => {
                     if (await onRequest(asset.code, reason)) setReason("");
                   }}
                   type="button"
                 >
-                  {asset.status === "idle" ? "申请并立即使用" : "提交使用申请"}
+                  {asset.status === "idle" && asset.condition === "normal"
+                    ? "申请并立即使用"
+                    : "提交使用申请"}
                 </button>
               </div>
             </>
@@ -270,13 +396,47 @@ function AssetDrawer({
               {!requests.length && <p className="mt-2 text-sm text-slate-500">暂无可见的申请记录</p>}
               {requests.map((request) => (
                 <article key={request.id} className="mt-3 border-t border-slate-200 pt-3 text-sm">
-                  <strong>{request.requesterName} · {({pending:"待审批",approved:"已批准",rejected:"已拒绝",cancelled:"已取消"})[request.status]}</strong>
-                  <p>{new Date(request.createdAt).toLocaleString("zh-CN")}</p>
-                  <p className="break-words">{request.reason}</p>
-                  {request.reviewNote && <p className="break-words">审批意见：{request.reviewNote}</p>}
+                  <div className="flex items-center justify-between gap-2">
+                    <strong>{request.requesterName} · {({pending:"待审批",approved:"已批准",rejected:"已拒绝",cancelled:"已取消"})[request.status]}</strong>
+                    {request.status === "pending" && (writable || request.requesterId === userId) ? (
+                      <button
+                        className="text-xs font-semibold text-red-700 hover:underline disabled:opacity-50"
+                        disabled={busy}
+                        onClick={() => void onCancelRequest(request.id)}
+                        type="button"
+                      >
+                        撤回申请
+                      </button>
+                    ) : null}
+                  </div>
+                  <p className="text-xs text-slate-500">{new Date(request.createdAt).toLocaleString("zh-CN")}</p>
+                  <p className="mt-1 break-words">{request.reason}</p>
+                  {request.reviewNote && <p className="mt-1 break-words text-slate-600">审批意见：{request.reviewNote}</p>}
+                  {request.returnedAt ? (
+                    <p className="mt-1 text-xs text-emerald-700">
+                      已归还：{new Date(request.returnedAt).toLocaleString("zh-CN")}
+                      {request.returnedByName ? `（${request.returnedByName}）` : ""}
+                      {request.returnNote ? ` · ${request.returnNote}` : ""}
+                    </p>
+                  ) : null}
                 </article>
               ))}
             </div>
+          ) : null}
+          {tab === "maintenance" ? (
+            <AssetMaintenancePanel
+              asset={asset}
+              busy={busy}
+              members={members}
+              onCreate={onCreateMaintenance}
+              onDelete={onDeleteMaintenance}
+              onUpdate={onUpdateMaintenance}
+              records={maintenanceRecords}
+              writable={writable}
+            />
+          ) : null}
+          {tab === "audit" && writable ? (
+            <AssetAuditPanel assetCode={asset.code} revision={revision} />
           ) : null}
         </div>
         {writable ? (
@@ -322,6 +482,11 @@ export function AssetWorkbench({
   onEdit,
   onImport,
   onRequest,
+  onCancelRequest,
+  onReturnAsset,
+  onCreateMaintenance,
+  onUpdateMaintenance,
+  onDeleteMaintenance,
 }: Props) {
   const [display, setDisplay] = useState<"list" | "card" | "group">(
     writable ? "list" : "card",
@@ -868,16 +1033,33 @@ export function AssetWorkbench({
       ) : null}
 
       <AssetDrawer
-        requests={snapshot.usageRequests.filter((request) => request.assetCode === selectedAsset?.code)}
-        asset={selectedAsset}
+        asset={
+          selectedAsset
+            ? snapshot.assets.find((item) => item.code === selectedAsset.code) ??
+              selectedAsset
+            : null
+        }
         busy={busy}
+        maintenanceRecords={snapshot.maintenanceRecords.filter(
+          (record) => record.assetCode === selectedAsset?.code,
+        )}
+        members={snapshot.members}
+        onCancelRequest={onCancelRequest}
         onClose={() => setSelectedAsset(null)}
+        onCreateMaintenance={onCreateMaintenance}
         onDelete={onDelete}
+        onDeleteMaintenance={onDeleteMaintenance}
         onEdit={(asset) => {
           setSelectedAsset(null);
           onEdit(asset);
         }}
         onRequest={onRequest}
+        onReturnAsset={onReturnAsset}
+        onUpdateMaintenance={onUpdateMaintenance}
+        requests={snapshot.usageRequests.filter(
+          (request) => request.assetCode === selectedAsset?.code,
+        )}
+        revision={snapshot.revision}
         userId={userId}
         writable={writable}
       />

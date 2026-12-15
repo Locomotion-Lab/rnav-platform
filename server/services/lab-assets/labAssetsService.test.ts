@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { assetDisplayState,ConflictError,createLabAssetsService,RevisionConflictError,type LabAsset,type LabPlatform } from "./labAssetsService.js";
+import { assetDisplayState,ConflictError,createLabAssetsService,ForbiddenError,RevisionConflictError,type LabAsset,type LabPlatform } from "./labAssetsService.js";
 import type { AssetImportRow } from "./schemas.js";
 
 type Call={sql:string;values?:readonly unknown[]};type Result={rowCount:number;rows:Record<string,any>[]};
@@ -55,10 +55,97 @@ test("component removal keeps condition untouched and records the new storage lo
 
 test("component transfer is one locked atomic update and revision conflicts write nothing",async()=>{const client=new FakeClient(({sql})=>sql.includes("SELECT id,status,condition,current_platform_id")?{rowCount:1,rows:[{id:"44",status:"mounted",condition:"normal",current_platform_id:"99"}]}:defaultResponse({sql}));await serviceWith(client).transferPlatformComponent("DOG-2","CAM-1",{role:{zh:"定位",en:"Positioning"},slot:"top",sortOrder:2,expectedRevision:"3"},"admin");assert.ok(find(client,"FOR UPDATE"));assert.equal(client.calls.filter((call)=>call.sql.includes("UPDATE lab_assets SET current_platform_id=$2")).length,1);assert.equal(find(client,"INSERT INTO audit_logs")?.values?.[1],"platform.component.transfer");const stale=new FakeClient(({sql})=>sql.includes("UPDATE site_content_revisions")?{rowCount:0,rows:[]}:defaultResponse({sql}));await assert.rejects(serviceWith(stale).transferPlatformComponent("DOG-2","CAM-1",{role:{zh:"",en:""},slot:null,sortOrder:0,expectedRevision:"2"},"admin"),RevisionConflictError);assert.equal(Boolean(find(stale,"SELECT id,status,condition,current_platform_id")),false);});
 
-test("idle usage requests auto approve and assign the requester",async()=>{const client=new FakeClient(({sql})=>{if(sql.includes("SELECT id,status FROM lab_assets"))return{rowCount:1,rows:[{id:"asset-1",status:"idle"}]};return defaultResponse({sql})});const result=await serviceWith(client).submitUsageRequest("CAM-1","实验","3","user-1");assert.equal(result.status,"approved");assert.ok(find(client,"status='in_use'"));assert.ok(client.calls.some((call)=>call.sql.includes("INSERT INTO audit_logs")&&String(call.values?.[1]).includes("usage-request.create")))});
+test("idle usage requests auto approve and assign the requester",async()=>{const client=new FakeClient(({sql})=>{if(sql.includes("SELECT id,status,condition,assigned_user_id FROM lab_assets"))return{rowCount:1,rows:[{id:"asset-1",status:"idle",condition:"normal",assigned_user_id:null}]};return defaultResponse({sql})});const result=await serviceWith(client).submitUsageRequest("CAM-1","实验","3","user-1");assert.equal(result.status,"approved");assert.ok(find(client,"status='in_use'"));assert.ok(client.calls.some((call)=>call.sql.includes("INSERT INTO audit_logs")&&String(call.values?.[1]).includes("usage-request.create")))});
 
-test("non-idle usage requests wait for review",async()=>{const client=new FakeClient(({sql})=>sql.includes("SELECT id,status FROM lab_assets")?{rowCount:1,rows:[{id:"asset-1",status:"mounted"}]}:defaultResponse({sql}));const result=await serviceWith(client).submitUsageRequest("CAM-1","实验","3","user-1");assert.equal(result.status,"pending");assert.equal(Boolean(find(client,"UPDATE lab_assets SET status='in_use'")),false)});
+test("non-idle usage requests wait for review",async()=>{const client=new FakeClient(({sql})=>sql.includes("SELECT id,status,condition,assigned_user_id FROM lab_assets")?{rowCount:1,rows:[{id:"asset-1",status:"mounted",condition:"normal",assigned_user_id:null}]}:defaultResponse({sql}));const result=await serviceWith(client).submitUsageRequest("CAM-1","实验","3","user-1");assert.equal(result.status,"pending");assert.equal(Boolean(find(client,"UPDATE lab_assets SET status='in_use'")),false)});
 
-test("approving a pending request assigns the requester and rejects competing requests",async()=>{for(const action of["approve","reject"] as const){const client=new FakeClient(({sql})=>sql.includes("FROM lab_asset_usage_requests")?{rowCount:1,rows:[{asset_id:"asset-1",status:"pending",requester_id:"user-1"}]}:defaultResponse({sql}));const result=await serviceWith(client).reviewUsageRequest("00000000-0000-4000-8000-000000000099",{action,note:"处理"},"3","admin");assert.equal(result.status,action==="approve"?"approved":"rejected");assert.equal(Boolean(find(client,"UPDATE lab_assets SET status='in_use'")),action==="approve");assert.equal(Boolean(find(client,"设备已分配给其他成员")),action==="approve")}});
+test("usage requests reject retired, maintenance, and self-occupied assets",async()=>{
+  for(const row of [
+    {id:"asset-1",status:"idle",condition:"retired",assigned_user_id:null},
+    {id:"asset-1",status:"idle",condition:"maintenance",assigned_user_id:null},
+    {id:"asset-1",status:"in_use",condition:"normal",assigned_user_id:"user-1"},
+  ]){
+    const client=new FakeClient(({sql})=>sql.includes("SELECT id,status,condition,assigned_user_id FROM lab_assets")?{rowCount:1,rows:[row]}:defaultResponse({sql}));
+    await assert.rejects(serviceWith(client).submitUsageRequest("CAM-1","实验","3","user-1"),ConflictError);
+    assert.equal(client.calls.at(-1)?.sql,"ROLLBACK");
+  }
+});
+
+test("cancelling a pending usage request enforces ownership and pending state",async()=>{
+  const requestId="00000000-0000-4000-8000-000000000099";
+  const ownClient=new FakeClient(({sql})=>sql.includes("FROM lab_asset_usage_requests r")?{rowCount:1,rows:[{id:requestId,asset_id:"asset-1",asset_code:"CAM-1",status:"pending",requester_id:"user-1"}]}:defaultResponse({sql}));
+  const cancelled=await serviceWith(ownClient).cancelUsageRequest(requestId,"3",{id:"user-1",canManage:false});
+  assert.equal(cancelled.status,"cancelled");
+  assert.equal(find(ownClient,"INSERT INTO audit_logs")?.values?.[1],"lab-assets.usage-request.cancel");
+
+  const foreignClient=new FakeClient(({sql})=>sql.includes("FROM lab_asset_usage_requests r")?{rowCount:1,rows:[{id:requestId,asset_id:"asset-1",asset_code:"CAM-1",status:"pending",requester_id:"user-2"}]}:defaultResponse({sql}));
+  await assert.rejects(serviceWith(foreignClient).cancelUsageRequest(requestId,"3",{id:"user-1",canManage:false}),ForbiddenError);
+
+  const processedClient=new FakeClient(({sql})=>sql.includes("FROM lab_asset_usage_requests r")?{rowCount:1,rows:[{id:requestId,asset_id:"asset-1",asset_code:"CAM-1",status:"approved",requester_id:"user-1"}]}:defaultResponse({sql}));
+  await assert.rejects(serviceWith(processedClient).cancelUsageRequest(requestId,"3",{id:"user-1",canManage:false}),ConflictError);
+});
+
+test("approving a pending request assigns the requester and rejects competing requests",async()=>{for(const action of["approve","reject"] as const){const client=new FakeClient(({sql})=>{if(sql.includes("FROM lab_asset_usage_requests"))return{rowCount:1,rows:[{asset_id:"asset-1",asset_code:"CAM-1",status:"pending",requester_id:"user-1"}]};if(sql.includes("SELECT id,status,condition FROM lab_assets"))return{rowCount:1,rows:[{id:"asset-1",status:"mounted",condition:"normal"}]};return defaultResponse({sql});});const result=await serviceWith(client).reviewUsageRequest("00000000-0000-4000-8000-000000000099",{action,note:"处理"},"3","admin");assert.equal(result.status,action==="approve"?"approved":"rejected");assert.equal(Boolean(find(client,"UPDATE lab_assets SET status='in_use'")),action==="approve");assert.equal(Boolean(find(client,"设备已分配给其他成员")),action==="approve")}});
+
+test("approving a pending request is blocked when asset entered maintenance or retirement",async()=>{
+  for(const condition of ["maintenance","retired"]){
+    const client=new FakeClient(({sql})=>{
+      if(sql.includes("FROM lab_asset_usage_requests"))return{rowCount:1,rows:[{asset_id:"asset-1",asset_code:"CAM-1",status:"pending",requester_id:"user-1"}]};
+      if(sql.includes("SELECT id,status,condition FROM lab_assets"))return{rowCount:1,rows:[{id:"asset-1",status:"idle",condition}]};
+      return defaultResponse({sql});
+    });
+    await assert.rejects(serviceWith(client).reviewUsageRequest("00000000-0000-4000-8000-000000000099",{action:"approve",note:""},"3","admin"),ConflictError);
+    assert.equal(client.calls.at(-1)?.sql,"ROLLBACK");
+  }
+});
+
+test("returning an asset releases ownership, records return timestamp, and audits",async()=>{
+  const userClient=new FakeClient(({sql})=>sql.includes("SELECT id,status,condition,assigned_user_id,borrower_name,storage_location FROM lab_assets")?{rowCount:1,rows:[{id:"asset-1",status:"in_use",condition:"normal",assigned_user_id:"user-1",borrower_name:"",storage_location:"507-A"}]}:defaultResponse({sql}));
+  const returned=await serviceWith(userClient).returnAsset("CAM-1",{note:"已放回原位",storageLocation:"507-B"},"3",{id:"user-1",canManage:false});
+  assert.equal(returned.status,"idle");
+  assert.ok(find(userClient,"SET status='idle',assigned_user_id=NULL"));
+  assert.ok(find(userClient,"SET returned_at=now(),returned_by=$2"));
+  assert.equal(find(userClient,"INSERT INTO audit_logs")?.values?.[1],"lab-assets.asset.return");
+
+  const forbiddenClient=new FakeClient(({sql})=>sql.includes("SELECT id,status,condition,assigned_user_id,borrower_name,storage_location FROM lab_assets")?{rowCount:1,rows:[{id:"asset-1",status:"in_use",condition:"normal",assigned_user_id:"user-2",borrower_name:"",storage_location:"507-A"}]}:defaultResponse({sql}));
+  await assert.rejects(serviceWith(forbiddenClient).returnAsset("CAM-1",{note:""},"3",{id:"user-1",canManage:false}),ForbiddenError);
+
+  const idleClient=new FakeClient(({sql})=>sql.includes("SELECT id,status,condition,assigned_user_id,borrower_name,storage_location FROM lab_assets")?{rowCount:1,rows:[{id:"asset-1",status:"idle",condition:"normal",assigned_user_id:null,borrower_name:"",storage_location:"507-A"}]}:defaultResponse({sql}));
+  await assert.rejects(serviceWith(idleClient).returnAsset("CAM-1",{note:""},"3",{id:"admin",canManage:true}),ConflictError);
+});
+
+test("maintenance records transition asset condition on open and restore normal when last record completes",async()=>{
+  const createClient=new FakeClient(({sql})=>{
+    if(sql.includes("SELECT id,condition,status FROM lab_assets"))return{rowCount:1,rows:[{id:"asset-1",condition:"normal",status:"idle"}]};
+    if(sql.includes("INSERT INTO lab_asset_maintenance_records"))return{rowCount:1,rows:[{id:"maint-1"}]};
+    return defaultResponse({sql});
+  });
+  const created=await serviceWith(createClient).createMaintenanceRecord("CAM-1",{maintainerUserId:null,maintainerName:"王工",faultDescription:"镜头抖动",resolutionNote:"",attachmentAssetIds:["00000000-0000-4000-8000-000000000055"]},"3","admin");
+  assert.equal(created.status,"open");
+  assert.ok(find(createClient,"INSERT INTO lab_asset_maintenance_attachments"));
+  assert.ok(find(createClient,"UPDATE lab_assets SET condition='maintenance'"));
+  assert.equal(find(createClient,"INSERT INTO audit_logs")?.values?.[1],"lab-assets.maintenance.create");
+
+  const completeClient=new FakeClient(({sql})=>{
+    if(sql.includes("FROM lab_asset_maintenance_records m JOIN lab_assets"))return{rowCount:1,rows:[{id:"maint-1",asset_id:"asset-1",status:"open",condition:"maintenance"}]};
+    if(sql.includes("SELECT count(*)::int count FROM lab_asset_maintenance_records"))return{rowCount:1,rows:[{count:0}]};
+    return defaultResponse({sql});
+  });
+  const completed=await serviceWith(completeClient).updateMaintenanceRecord("CAM-1","maint-1",{status:"completed",maintainerUserId:null,maintainerName:"王工",startedAt:"2026-12-15T01:00:00.000Z",endedAt:"2026-12-15T03:00:00.000Z",faultDescription:"镜头抖动",resolutionNote:"已更换排线",attachmentAssetIds:[],restoreNormal:true},"3","admin");
+  assert.equal(completed.status,"completed");
+  assert.ok(find(completeClient,"UPDATE lab_assets SET condition='normal'"));
+  assert.equal(find(completeClient,"INSERT INTO audit_logs")?.values?.[1],"lab-assets.maintenance.complete");
+
+  const retiredClient=new FakeClient(({sql})=>sql.includes("SELECT id,condition,status FROM lab_assets")?{rowCount:1,rows:[{id:"asset-1",condition:"retired",status:"idle"}]}:defaultResponse({sql}));
+  await assert.rejects(serviceWith(retiredClient).createMaintenanceRecord("CAM-1",{maintainerUserId:null,maintainerName:"",faultDescription:"故障",resolutionNote:"",attachmentAssetIds:[]},"3","admin"),ConflictError);
+});
+
+test("audit log listing filters lab-assets records by assetCode",async()=>{
+  const client=new FakeClient(({sql})=>sql.includes("FROM audit_logs l")?{rowCount:1,rows:[{id:"12",action:"lab-assets.asset.return",target_type:"lab_assets",target_id:"CAM-1",actor_id:"user-1",actor_name:"张三",detail:{assetCode:"CAM-1",previousStatus:"in_use",nextStatus:"idle"},created_at:"2026-12-15T04:00:00.000Z"}]}:defaultResponse({sql}));
+  const logs=await serviceWith(client).listAuditLogs({assetCode:"CAM-1",limit:20});
+  assert.equal(logs.length,1);
+  assert.equal(logs[0].action,"lab-assets.asset.return");
+  assert.equal(logs[0].actorName,"张三");
+});
 
 test("duplicate codes, missing relations, and revision conflicts roll back",async()=>{const duplicateClient=new FakeClient(({sql})=>sql.includes("SELECT 1 FROM lab_assets")?{rowCount:1,rows:[{}]}:defaultResponse({sql}));await assert.rejects(serviceWith(duplicateClient).createAsset(asset(),"3","admin"),ConflictError);const missingType=new FakeClient(({sql})=>sql.includes("SELECT id,name FROM lab_device_types")?{rowCount:0,rows:[]}:defaultResponse({sql}));await assert.rejects(serviceWith(missingType).createAsset(asset(),"3","admin"),ConflictError);const revision=new FakeClient(({sql})=>sql.includes("UPDATE site_content_revisions")?{rowCount:0,rows:[]}:defaultResponse({sql}));await assert.rejects(serviceWith(revision).deleteAsset("CAM-1","3","admin"),RevisionConflictError);assert.equal(revision.calls.at(-1)?.sql,"ROLLBACK")});

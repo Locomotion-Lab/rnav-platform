@@ -16,7 +16,7 @@ RNAV 目前采用腾讯云单节点、双域名、前后端独立运行的架构
 - 历史数据库表、历史论文数据、历史 COS 对象和迁移文件暂时保留，等待独立归档方案。
 - 小砺智能体尚未实现完整问答和工具调用。已有设备只读接口，可作为后续接入基础。
 
-当前开发分支是 `codex/direction-facilities`，最新提交为 `84f5e84`。生产环境仍运行论文模块下线版本 `5f0540d`，因此本分支中的研究方向关联、设备公开筛选、设备文档链接和申请记录改动尚未上线。
+当前开发分支是 `codex/direction-facilities`。生产环境仍运行论文模块下线版本 `5f0540d`，因此本分支中的研究方向关联、设备公开筛选、设备文档链接、申请记录、借还闭环、维修履历和审计查询改动尚未上线。
 
 ## 2. 代码与环境入口
 
@@ -109,7 +109,9 @@ npx tsx scripts/ops/smoke-member-directory.ts
 | 研究方向管理 | 开发完成，待上线 | `DirectionsEditor.tsx`, `DirectionsPage.tsx` |
 | 研究方向关联平台/设备 | 开发完成，待上线 | `FacilityLinks.tsx`, `facilityIds` |
 | 设备说明书和语雀教程链接 | 开发完成，待上线 | `049_asset_guides.sql`, `AssetWorkbench.tsx` |
-| 设备申请记录展示 | 开发完成，待上线 | `AssetWorkbench.tsx`, `lab_asset_usage_requests` |
+| 设备申请记录与借还闭环 | 开发完成，待上线 | `050_asset_lifecycle_closure.sql`, `labAssetsService.ts`, `AssetWorkbench.tsx` |
+| 设备维修履历与附件 | 开发完成，待上线 | `050_asset_lifecycle_closure.sql`, `AssetMaintenancePanel.tsx` |
+| 设备状态变更与操作审计查询 | 开发完成，待上线 | `GET /api/lab-assets/audit-logs`, `AssetAuditPanel.tsx` |
 
 ### 已移除的活动模块
 
@@ -152,7 +154,7 @@ lab_assets
 
 ## 6. 当前开发分支未上线内容
 
-当前 `84f5e84` 包含以下待上线变更。
+当前 `codex/direction-facilities` 分支包含以下待上线变更。
 
 1. 研究方向可以多选公开实验平台和设备。
 2. 官网研究方向卡片显示已发布关联目标，并支持深链接到平台或设备。
@@ -161,6 +163,10 @@ lab_assets
 5. 设备详情显示说明书、语雀教程和当前账号可见的申请记录。
 6. 小砺设备只读接口返回存放位置和文档链接。
 7. 新增数据库迁移 `049_asset_guides.sql`，增加 `manual_url` 和 `tutorial_url` 两列，旧数据默认空字符串。
+8. 借还审批闭环：支持撤回待审批申请、归还使用中/借出设备、拦截报废/维护中/本人占用冲突。
+9. 维修履历与附件：支持登记、编辑、完成、删除维修记录及媒体附件引用计数联动，并与设备 `maintenance`/`normal` 状况自动联动。
+10. 可查询操作审计：补充设备状态变更前后详情，新增管理员审计日志查询接口与详情抽屉时间线。
+11. 新增数据库迁移 `050_asset_lifecycle_closure.sql`，增量扩展 `lab_asset_usage_requests` 归还字段，新增 `lab_asset_maintenance_records`、`lab_asset_maintenance_attachments` 及审计查询索引。
 
 上线前必须确认迁移账号、备份位置、候选构建、快照预览和回滚指针。当前不需要 DNS 变更。
 
@@ -219,12 +225,12 @@ sed -n '1,220p' docs/architecture/PROGRESS.md
 
 ## 9. 下一步计划
 
-### P0 设备业务闭环
+### P0 设备业务闭环（开发完成，待上线）
 
-- 借用、归还、审批状态和冲突处理形成完整流程。
-- 增加维修履历、维修负责人、开始/结束时间、故障描述和附件。
-- 对状态变化和管理员操作写入可查询审计记录。
-- 官网只显示可公开的设备状态和资料，不显示借用人、联系方式和内部维护内容。
+- 已完成借用、归还、撤回、审批状态与冲突处理闭环。
+- 已完成维修履历（维修负责人、开始/结束时间、故障描述、处理结果和附件）及媒体生命周期联动。
+- 已完成状态变更与管理员操作可查询审计记录（`GET /api/lab-assets/audit-logs` 与控制台时间线）。
+- 已通过隔离 PostgreSQL 演练验证官网公开投影不包含借用人、申请记录、维修履历和内部审计内容。
 
 ### P1 数据与运维
 
@@ -248,9 +254,8 @@ sed -n '1,220p' docs/architecture/PROGRESS.md
 
 ## 10. 风险和当前阻塞
 
-- `049_asset_guides` 尚未在生产应用，设备新字段在生产上不可用。
+- `049_asset_guides` 与 `050_asset_lifecycle_closure` 尚未在生产应用，设备新字段与维修履历在生产上不可用。
 - 公开设备目前数量有限，关联功能需要管理员先建立公开资料并发布快照。
-- 设备申请记录已有业务流程，但维修履历和完整状态审计仍未完成。
 - PostgreSQL 客户端仍有已知并发查询弃用提示，升级 pg 版本前应单独处理。
 - 历史采购、监控、论文表和 COS 对象仍占用存储，不能因为业务下线就直接删除。
 - 异地备份目标尚未确定，因此只完成本地备份与恢复脚本，未执行远端写入。
@@ -269,6 +274,15 @@ sed -n '1,220p' docs/architecture/PROGRESS.md
 - 未完成或风险：
 - 下一步：
 ```
+
+### 2026-12-15 codex/direction-facilities / 设备业务闭环
+
+- 完成：借还审批与撤回闭环、设备归还与状态/位置更新、维修履历与附件（含媒体引用计数与自动回收联动）、设备状态变更审计明细与管理员可查询审计接口/面板。
+- 代码和文档：`050_asset_lifecycle_closure.sql`、`server/services/lab-assets/*`、`server/routes/labAssets.ts`、`apps/web/features/console/lab-assets/*`、`docs/api/openapi.json`、`docs/PROJECT_STATUS.md`、`docs/architecture/PROGRESS.md`。
+- 验证：全量测试 364 项（81 + 263 + 6 + 14）通过，Build、Lint（0 warning）、OpenAPI 契约检查通过，隔离 PostgreSQL 迁移（001–050）与借还/维修/附件回收/审计/公开边界演练通过。
+- 生产操作：无。未应用 `049_asset_guides` 或 `050_asset_lifecycle_closure`，未修改线上数据库、服务或快照。
+- 未完成或风险：生产迁移与候选上线（需确认备份和回滚方案）、异地备份与服务器冗余清理、小砺语雀知识库接入。
+- 下一步：P1 数据与运维（候选版本上线方案确认与备份/恢复演练），随后推进小砺第一版。
 
 ### 2026-12-15 codex/direction-facilities / 84f5e84
 
