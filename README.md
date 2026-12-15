@@ -38,6 +38,7 @@ npm run api:check
 
 当前运行云端单节点和双域名。控制台集中管理官网内容、研究方向、成员账号及设备。
 
+- [长期项目状态与 Agent 交接手册](docs/PROJECT_STATUS.md)
 - [云端双域名目标、论文简化与实施顺序](docs/architecture/target-2026-11-24.md)
 - [云端上线、小砺接口与生产清理盘点](docs/architecture/cloud-operations.md)
 - [实施进度与历史方案](docs/architecture/PROGRESS.md)

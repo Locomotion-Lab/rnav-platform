@@ -1,0 +1,291 @@
+# RNAV Platform 项目状态与交接手册
+
+> 这是当前项目的长期状态文档。后续每次开发、测试、部署、回滚或生产审计都要更新本文件的“当前状态”“变更日志”和“下一步计划”。如果本文档与代码、生产事实冲突，先以实际代码和只读生产检查为准，再在同一工作中修正文档。
+
+最后更新：2026-12-15
+
+## 1. 当前结论
+
+RNAV 目前采用腾讯云单节点、双域名、前后端独立运行的架构。Mac mini 双节点方案已经停止，Mac 只承担开发和隔离演练。
+
+- 官网入口为 `https://r-navigation.com`。
+- 内部控制台入口为 `https://console.r-navigation.com`。
+- 官网展示研究方向、实验平台、公开设备、成员、新闻和联系方式。
+- 控制台管理官网内容、研究方向、成员账号、设备、媒体和发布快照。
+- 论文库、论文同步、采购业务、Monitor 业务已从活动产品中移除。
+- 历史数据库表、历史论文数据、历史 COS 对象和迁移文件暂时保留，等待独立归档方案。
+- 小砺智能体尚未实现完整问答和工具调用。已有设备只读接口，可作为后续接入基础。
+
+当前开发分支是 `codex/direction-facilities`，最新提交为 `84f5e84`。生产环境仍运行论文模块下线版本 `5f0540d`，因此本分支中的研究方向关联、设备公开筛选、设备文档链接和申请记录改动尚未上线。
+
+## 2. 代码与环境入口
+
+### 仓库
+
+- GitHub 仓库：`Locomotion-Lab/rnav-platform`
+- Monorepo 根目录：`/Users/aaron/Projects/rnav-platform`
+- 当前开发分支：`codex/direction-facilities`
+- 上一阶段分支：`codex/retire-paper-library`
+- 生产发布基线：`5f0540d`
+- 当前开发提交：`84f5e84`
+- Git 工作区要求：开始工作先执行 `git status -sb`，结束时必须保持工作区干净并推送分支。
+
+### 主要目录
+
+| 目录 | 责任 |
+| --- | --- |
+| `apps/web` | Next.js 官网、控制台页面、公开快照读取、BFF 转发 |
+| `server` | Express API、认证、权限、成员、设备、媒体、发布和数据库访问 |
+| `packages/publication` | 公开快照格式、签名、校验和媒体清单 |
+| `server/db/migrations` | PostgreSQL 迁移，必须只增量修改 |
+| `deploy` | Docker、systemd、Nginx 和云部署模板 |
+| `scripts/ops` | 隔离演练、备份、恢复和操作检查 |
+| `docs/architecture` | 架构、上线、回滚和历史方案 |
+
+### 本地常用命令
+
+```bash
+npm ci
+npm test
+npm run lint
+npm run build
+npm run api:check
+npm run db:migrate
+npx tsx scripts/ops/smoke-member-directory.ts
+```
+
+本地数据库、Session secret、COS 凭证和生产环境变量必须使用独立值。禁止复制生产 `.env`、数据库导出或私有文件到 Git。
+
+## 3. 运行架构与连接关系
+
+```text
+浏览器
+  ├─ r-navigation.com
+  │    └─ Nginx → rnav-web:13000 → Next.js 公开页面
+  │                         └─ /api/public/* → 已签名公开快照
+  │
+  └─ console.r-navigation.com
+       └─ Nginx → rnav-web:13000 → Next.js 控制台与 BFF
+                              └─ 内部 API → rnav-backend:14090
+                                             ├─ Session、账号、权限
+                                             ├─ 成员与公开资料
+                                             ├─ 设备与平台台账
+                                             ├─ 媒体与文件
+                                             └─ PostgreSQL + COS
+```
+
+生产服务只绑定本机回环地址。PostgreSQL、Express 和 Next.js 不直接对公网开放，公网请求经过 Nginx、域名路由、Session、Origin 和权限检查。
+
+### 两套数据读取路径
+
+内部控制台读取 PostgreSQL 和内部媒体。官网读取 `/srv/rnav_public` 中最近激活的签名快照及快照媒体副本。官网不会因为 Mac、数据库内部服务或后台任务暂时不可用而暴露内部数据。
+
+公开发布流程是：
+
+```text
+控制台修改数据库
+  → 管理员预览
+  → prepare 生成快照
+  → 校验字段白名单和媒体完整性
+  → approve 签名
+  → activate 原子切换 current
+  → 官网只读新版本
+```
+
+设备的 `publicProfile.publicVisible=true` 只代表它符合公开发布条件。它还必须出现在已发布快照中，才会真正出现在官网。研究方向关联的 `facilityIds` 在生成快照时会再次与当前可公开的平台和设备核对，已撤下或退役的目标会被过滤。
+
+## 4. 功能边界
+
+### 已上线或已完成的核心功能
+
+| 功能 | 当前状态 | 关键代码 |
+| --- | --- | --- |
+| 双域名与独立 Web/Backend | 已上线 | `apps/web`, `server`, `deploy/nginx` |
+| 成员目录与成员详情 | 已上线 | `apps/web/features/console/members`, `server/services/account` |
+| 管理员/成员简化权限 | 已上线 | `server/middleware`, `server/services/user-admin` |
+| 设备与实验平台台账 | 已上线基础能力 | `server/services/lab-assets`, `apps/web/features/console/lab-assets` |
+| 公开快照和媒体发布 | 已上线 | `server/services/public-site/publication.ts`, `packages/publication` |
+| 媒体引用计数和回收 | 已上线 | `048_media_lifecycle.sql`, `rnav-media-cleanup.timer` |
+| 研究方向管理 | 开发完成，待上线 | `DirectionsEditor.tsx`, `DirectionsPage.tsx` |
+| 研究方向关联平台/设备 | 开发完成，待上线 | `FacilityLinks.tsx`, `facilityIds` |
+| 设备说明书和语雀教程链接 | 开发完成，待上线 | `049_asset_guides.sql`, `AssetWorkbench.tsx` |
+| 设备申请记录展示 | 开发完成，待上线 | `AssetWorkbench.tsx`, `lab_asset_usage_requests` |
+
+### 已移除的活动模块
+
+- Procurement 采购业务页面、API、业务服务和后台任务已移除。历史表和标准件资料暂不删除，标准件计划导入语雀知识库。
+- Monitor 实时监控页面、API、WebSocket、遥测和告警活动代码已移除。历史表和历史数据暂不删除。
+- Paper library、OpenAlex、Crossref、学术同步、作者归属审核已移除。旧 `/research` 地址跳转到 `/directions`，历史数据和迁移文件保留。
+
+如果未来要清理历史表或 COS 对象，必须先做引用盘点、备份、隔离恢复验证，并取得单独授权。
+
+## 5. 数据模型和权限关系
+
+### 成员和账号
+
+账号角色只有管理员和普通成员。成员在组身份是老师或学生。学位身份支持博士、硕士、本科的多个值。成员状态是当前成员或校友。管理员可以管理任意成员资料和账号角色，但系统必须保留至少一个有效管理员。
+
+官网只读取成员明确允许公开的字段。账号登录信息、内部权限、维护记录、内部链接和私有媒体不进入快照。
+
+### 设备和平台
+
+```text
+lab_platform_types
+  └─ lab_platforms
+       ├─ lab_platform_public_profiles
+       ├─ lab_platform_specs
+       └─ lab_assets.current_platform_id
+
+lab_assets
+  ├─ lab_asset_public_profiles
+  ├─ lab_asset_specs
+  ├─ lab_asset_usage_requests
+  ├─ media_assets.image_asset_id
+  └─ manual_url / tutorial_url
+```
+
+设备内部字段包括厂商序列号、状态、存放位置、借用信息、维护负责人和申请记录。公开投影只允许公开标题、描述、图片、公开参数和允许展示的组件。
+
+### 小砺权限边界
+
+当前设备助手接口只读。普通成员必须先通过 `console.access`，再具有设备读取权限。管理员可以获得未来操作工具的资格，但当前 `writeToolsEnabled=false`。任何未来的新增、修改、清理和删除工具都必须由业务 API 重新校验管理员身份、目标权限、输入范围和审计日志，不能让 Agent 直接访问 PostgreSQL。
+
+## 6. 当前开发分支未上线内容
+
+当前 `84f5e84` 包含以下待上线变更。
+
+1. 研究方向可以多选公开实验平台和设备。
+2. 官网研究方向卡片显示已发布关联目标，并支持深链接到平台或设备。
+3. 设备台账增加“纳入下次发布”和“不纳入下次发布”筛选。
+4. 设备编辑增加 HTTPS 说明书地址和语雀教程地址。
+5. 设备详情显示说明书、语雀教程和当前账号可见的申请记录。
+6. 小砺设备只读接口返回存放位置和文档链接。
+7. 新增数据库迁移 `049_asset_guides.sql`，增加 `manual_url` 和 `tutorial_url` 两列，旧数据默认空字符串。
+
+上线前必须确认迁移账号、备份位置、候选构建、快照预览和回滚指针。当前不需要 DNS 变更。
+
+## 7. 生产环境事实与操作边界
+
+生产机器通过 SSH 别名 `rnav` 管理。此前已确认的关键位置如下，后续操作前仍应只读复核。
+
+| 项目 | 位置或服务 |
+| --- | --- |
+| 应用发布目录 | `/srv/rnav/releases/<commit>` |
+| 当前应用链接 | `/srv/rnav/current` |
+| 公开快照根目录 | `/srv/rnav_public` |
+| Backend 环境 | `/etc/rnav/backend.env`，root-only |
+| Web 环境 | `/etc/rnav/web.env`，root-only |
+| Backend | `rnav-backend.service`，回环 `14090` |
+| Web | `rnav-web.service`，回环 `13000` |
+| 数据库 | 本机 PostgreSQL `rnav_platform` |
+| 媒体清理 | `rnav-media-cleanup.timer` |
+
+当前生产切换要求：
+
+- 可以自主执行本地代码、分支、测试、隔离数据库和文档操作。
+- 生产只读 SSH 检查可以自主执行。
+- 生产数据库迁移、生产部署、服务重启、Nginx 修改、公开快照激活、COS 删除、历史数据清理都必须确认具体方案后执行。
+- 生产操作必须先保存应用指针、快照指针、数据库备份、校验和与回滚位置。
+- 任何日志、报告和提交都不得包含密码、Token、私钥、完整环境变量或私有文件内容。
+
+## 8. 交接给任意 Agent 的标准流程
+
+新 Agent 开始工作时按以下顺序执行。
+
+```bash
+git status -sb
+git branch --show-current
+git log -5 --oneline
+sed -n '1,260p' docs/PROJECT_STATUS.md
+sed -n '1,220p' docs/architecture/PROGRESS.md
+```
+
+然后确认：
+
+1. 当前任务属于官网、控制台、Backend、数据库、发布还是运维。
+2. 相关模块和公开/内部数据边界。
+3. 当前分支是否包含待上线迁移。
+4. 是否需要生产写入授权。
+5. 是否有未提交的前置变更。不要覆盖其他 Agent 的工作区改动。
+
+完成工作时必须：
+
+1. 添加或更新测试。
+2. 运行与改动范围匹配的测试、Lint、构建和 API 契约检查。
+3. 更新本文件的当前状态、风险、下一步和变更日志。
+4. 更新 `docs/architecture/PROGRESS.md` 的阶段记录。
+5. 提交清晰的 Git commit，并推送当前开发分支。
+6. 汇报“本次完成”“验证结果”“尚未完成”“是否上线生产”。
+
+## 9. 下一步计划
+
+### P0 设备业务闭环
+
+- 借用、归还、审批状态和冲突处理形成完整流程。
+- 增加维修履历、维修负责人、开始/结束时间、故障描述和附件。
+- 对状态变化和管理员操作写入可查询审计记录。
+- 官网只显示可公开的设备状态和资料，不显示借用人、联系方式和内部维护内容。
+
+### P1 数据与运维
+
+- 将当前开发分支在隔离数据库完成迁移和跨节点发布演练。
+- 备份 PostgreSQL、媒体和快照并完成隔离恢复。
+- 盘点服务器冗余备份、历史 node_modules 和旧发布目录。
+- 建立异地备份目标、加密传输和定期恢复验证。
+
+### P1 小砺第一版
+
+- 接入语雀只读知识库和标准件文档。
+- 读取设备、平台、成员公开资料和已批准教程。
+- 所有回答附来源页面或内部业务链接。
+- 普通成员只能问答和检索，管理员操作工具先做预览、确认和审计。
+
+### P2 云服务器远程使用
+
+- 先盘点服务器、账号、资源和现有 SSH/远程服务。
+- 设计成员可见资源、申请审批、运行记录和安全边界。
+- 单独的远程执行服务不直接复用数据库超级权限。
+
+## 10. 风险和当前阻塞
+
+- `049_asset_guides` 尚未在生产应用，设备新字段在生产上不可用。
+- 公开设备目前数量有限，关联功能需要管理员先建立公开资料并发布快照。
+- 设备申请记录已有业务流程，但维修履历和完整状态审计仍未完成。
+- PostgreSQL 客户端仍有已知并发查询弃用提示，升级 pg 版本前应单独处理。
+- 历史采购、监控、论文表和 COS 对象仍占用存储，不能因为业务下线就直接删除。
+- 异地备份目标尚未确定，因此只完成本地备份与恢复脚本，未执行远端写入。
+
+## 11. 变更日志模板
+
+后续每次工作在本节最前面追加一条，保留旧记录。
+
+```text
+### YYYY-MM-DD Agent/分支/提交
+
+- 完成：
+- 代码和文档：
+- 验证：
+- 生产操作：无 / 只读 / 已获明确授权并完成（说明范围）
+- 未完成或风险：
+- 下一步：
+```
+
+### 2026-12-15 codex/direction-facilities / 84f5e84
+
+- 完成：研究方向关联平台和设备、设备公开筛选、说明书和语雀教程链接、申请记录展示、小砺设备只读字段。
+- 验证：80 + 255 + 6 + 14 项测试套件通过，构建、Lint、API 契约通过，隔离 PostgreSQL 演练通过。
+- 生产操作：无。未应用 `049_asset_guides`，未修改线上数据库、服务或快照。
+- 未完成或风险：借还闭环、维修履历、语雀知识库接入、生产迁移和异地备份。
+- 下一步：设备业务闭环，然后做一次有备份和回滚方案的候选上线。
+
+### 2026-12-15 codex/retire-paper-library / 66b32fc
+
+- 完成：生产移除论文模块，停用失败的论文同步定时器，归档旧 RNAV systemd 服务，保留数据库和 COS 历史数据。
+- 验证：生产六个公开页面、旧链接跳转、匿名控制台边界、回环端口和 Nginx 检查通过。
+- 生产快照：`26550288-18b2-4418-9b92-44589d607f47`。
+- 回滚：服务器 `/var/backups/rnav-release-5f0540d` 保存应用、数据库、快照指针和旧服务定义。
+
+### 2026-11-24 c805943
+
+- 完成：成员目录、管理员/成员角色、学位字段、媒体生命周期和双域名云端架构上线。
+- 验证：浏览器、数据库隔离恢复、公开快照和媒体引用检查通过。
