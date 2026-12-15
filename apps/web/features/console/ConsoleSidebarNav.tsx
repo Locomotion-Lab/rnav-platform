@@ -10,9 +10,9 @@ import {
 import { ConsoleIcon, type ConsoleIconName } from "@/features/console/ui/ConsoleIcon";
 
 type ConsoleSidebarNavProps = { modules: ConsoleNavigationModule[]; onNavigate?: () => void };
-const linkClassName = "flex min-h-11 items-center gap-3 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition-colors";
-const activeLink = "bg-cyan-50 text-cyan-900";
-const idleLink = "text-slate-700 hover:bg-slate-100 hover:text-slate-950";
+const linkClassName = "flex min-h-10 items-center gap-3 whitespace-nowrap rounded-xl px-3 py-2 text-sm font-medium transition-colors";
+const activeLink = "bg-cyan-50/90 text-cyan-900 font-semibold";
+const idleLink = "text-slate-600 hover:bg-slate-100/80 hover:text-slate-950";
 const icons: Record<string, ConsoleIconName> = { profile: "user", "lab-assets": "asset", site: "site", media: "media", members: "users", assistant: "info", settings: "settings" };
 
 export function ConsoleSidebarNav({ modules, onNavigate }: ConsoleSidebarNavProps) {

@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ConsoleStatusBadge } from "@/features/console/ui/ConsoleStatusBadge";
 
 type SourceStatus = {
   id: "equipment" | "yuque" | "remote-use";
@@ -42,23 +41,17 @@ type ChatMessage = {
 };
 
 const QUICK_PROMPTS = [
-  "RealSense 相机怎么使用？",
-  "课题组目前有哪些闲置设备？",
-  "实验平台有哪些？",
-  "RUAV 搭建手册在哪里？",
+  { title: "RealSense 相机怎么用？", desc: "查语雀教程、驱动与存放位置" },
+  { title: "现在有哪些闲置设备？", desc: "查看台账中可直接申请的设备" },
+  { title: "课题组有哪些实验平台？", desc: "了解机器狗、无人机平台配置" },
+  { title: "RUAV 搭建手册在哪里？", desc: "定位课题组知识库相关文档" },
 ];
-
-const sourceLabels: Record<SourceStatus["id"], string> = {
-  equipment: "设备台账",
-  yuque: "语雀知识库",
-  "remote-use": "远程服务器",
-};
 
 const kindLabels: Record<AssistantSource["kind"], string> = {
   equipment: "设备",
   platform: "平台",
-  yuque: "语雀文档",
-  member: "成员资料",
+  yuque: "语雀",
+  member: "成员",
 };
 
 function isSafeHref(href: string, external: boolean) {
@@ -144,188 +137,181 @@ export function AssistantConsole() {
     }
   }
 
+  const activeSources = [
+    capabilities?.sources.find((s) => s.id === "yuque")?.status === "available" ? "语雀知识库" : null,
+    capabilities?.sources.find((s) => s.id === "equipment")?.status === "available" ? "设备台账" : null,
+    capabilities?.model?.configured ? "DeepSeek" : null,
+  ].filter(Boolean);
+
   return (
-    <div className="mx-auto flex max-w-4xl flex-col gap-6">
-      <header className="border-b border-slate-200 pb-5">
-        <div className="flex flex-wrap items-start justify-between gap-4">
+    <div className="mx-auto flex h-[calc(100dvh-7.5rem)] min-h-[520px] max-w-4xl flex-col">
+      <header className="flex shrink-0 items-center justify-between gap-4 pb-4">
+        <div className="flex items-center gap-3">
+          <span
+            aria-hidden="true"
+            className="grid size-10 shrink-0 place-items-center rounded-2xl bg-cyan-700 text-sm font-bold text-white shadow-sm"
+          >
+            砺
+          </span>
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-cyan-700">
-              Xiaoli Assistant · Read-only
-            </p>
-            <h1 className="mt-1 font-serif text-3xl font-bold text-slate-950">
-              小砺智能体
-            </h1>
-            <p className="mt-2 text-sm text-slate-600">
-              只读检索课题组语雀知识库、设备与实验平台台账、成员公开资料，所有回答均附可核验来源链接。
-            </p>
+            <h1 className="text-lg font-semibold tracking-tight text-slate-950">小砺智能体</h1>
+            <div className="mt-0.5 flex items-center gap-2 text-xs text-slate-500">
+              <span className="inline-block size-2 rounded-full bg-emerald-500" />
+              <span>
+                {activeSources.length ? `已连接 ${activeSources.join(" · ")}` : "只读检索模式"}
+              </span>
+            </div>
           </div>
-          {messages.length ? (
-            <button
-              className="border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-cyan-600 hover:text-cyan-800"
-              disabled={sending}
-              onClick={() => {
-                setMessages([]);
-                setError("");
-              }}
-              type="button"
-            >
-              清空对话
-            </button>
-          ) : null}
         </div>
-        {capabilities ? (
-          <div className="mt-4 flex flex-wrap gap-2">
-            {capabilities.sources.map((src) => (
-              <ConsoleStatusBadge
-                key={src.id}
-                tone={
-                  src.status === "available"
-                    ? "success"
-                    : src.status === "forbidden"
-                      ? "warning"
-                      : "neutral"
-                }
-              >
-                {sourceLabels[src.id]}：
-                {src.status === "available"
-                  ? "已接入"
-                  : src.status === "forbidden"
-                    ? "无读取权限"
-                    : "未配置"}
-              </ConsoleStatusBadge>
-            ))}
-            {capabilities.model ? (
-              <ConsoleStatusBadge tone={capabilities.model.configured ? "info" : "neutral"}>
-                DeepSeek ({capabilities.model.model})：
-                {capabilities.model.configured ? "已就绪" : "检索摘要模式"}
-              </ConsoleStatusBadge>
-            ) : null}
-            <ConsoleStatusBadge tone="neutral">只读问答</ConsoleStatusBadge>
-          </div>
+        {messages.length ? (
+          <button
+            className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-600 shadow-sm transition hover:border-slate-300 hover:text-slate-950 disabled:opacity-50"
+            disabled={sending}
+            onClick={() => {
+              setMessages([]);
+              setError("");
+            }}
+            type="button"
+          >
+            新对话
+          </button>
         ) : null}
       </header>
 
-      <section className="min-h-[360px] space-y-5">
+      <section className="min-h-0 flex-1 overflow-y-auto px-1 py-4">
         {!messages.length ? (
-          <div className="border border-slate-200 bg-slate-50/70 p-6">
-            <p className="text-sm font-semibold text-slate-900">试试这样问小砺：</p>
-            <div className="mt-3 flex flex-wrap gap-2">
-              {QUICK_PROMPTS.map((prompt) => (
+          <div className="mx-auto flex h-full max-w-2xl flex-col items-center justify-center text-center">
+            <div className="grid size-14 place-items-center rounded-3xl bg-cyan-50 text-xl font-bold text-cyan-800 ring-1 ring-cyan-100">
+              砺
+            </div>
+            <h2 className="mt-4 text-xl font-semibold text-slate-950">有什么可以帮到你？</h2>
+            <p className="mt-1.5 text-sm text-slate-500">
+              我可以帮你查设备位置、语雀教程、实验平台和成员公开资料，所有回答都会附原始链接。
+            </p>
+            <div className="mt-7 grid w-full gap-3 text-left sm:grid-cols-2">
+              {QUICK_PROMPTS.map((item) => (
                 <button
-                  className="border border-slate-300 bg-white px-3 py-2 text-left text-sm text-slate-700 transition hover:border-cyan-600 hover:text-cyan-900"
+                  className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-sm transition hover:border-cyan-500/70 focus-visible:ring-2 focus-visible:ring-cyan-200"
                   disabled={sending}
-                  key={prompt}
-                  onClick={() => void send(prompt)}
+                  key={item.title}
+                  onClick={() => void send(item.title)}
                   type="button"
                 >
-                  {prompt}
+                  <p className="text-sm font-medium text-slate-900">{item.title}</p>
+                  <p className="mt-1 text-xs text-slate-500">{item.desc}</p>
                 </button>
               ))}
             </div>
           </div>
-        ) : null}
-
-        {messages.map((message) => (
-          <article
-            className={
-              message.role === "user"
-                ? "ml-auto max-w-2xl border border-blue-950/15 bg-blue-950 px-4 py-3 text-sm text-white"
-                : "border border-slate-200 bg-white p-5 text-sm text-slate-900"
-            }
-            key={message.id}
-          >
-            <div className="mb-1.5 flex items-center justify-between gap-2 text-xs">
-              <span className={message.role === "user" ? "text-cyan-200" : "font-semibold text-cyan-800"}>
-                {message.role === "user" ? "我" : "小砺"}
-              </span>
-              {message.role === "assistant" && message.mode ? (
-                <span className="text-slate-400">
-                  {message.mode === "retrieval-only"
-                    ? "只读检索摘要"
-                    : `DeepSeek · ${message.model ?? ""}`}
-                </span>
-              ) : null}
-            </div>
-            <div className="whitespace-pre-wrap break-words leading-6">{message.content}</div>
-            {message.notice ? (
-              <p className="mt-3 border-t border-slate-100 pt-2 text-xs text-amber-700">
-                {message.notice}
-              </p>
-            ) : null}
-            {message.sources && message.sources.length > 0 ? (
-              <div className="mt-4 border-t border-slate-200 pt-3">
-                <p className="text-xs font-semibold text-slate-500">
-                  参考来源（{message.sources.length}）
-                </p>
-                <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                  {message.sources.map((source, index) => {
-                    const safe = isSafeHref(source.href, source.external);
-                    const cardBody = (
-                      <>
-                        <div className="flex items-center justify-between gap-2 text-[11px] text-cyan-800">
-                          <span className="font-semibold">
-                            [{index + 1}] {kindLabels[source.kind]}
-                          </span>
-                          <span>{source.external ? "语雀 ↗" : "站内 →"}</span>
-                        </div>
-                        <p className="mt-1 truncate text-xs font-semibold text-slate-900">
-                          {source.title}
+        ) : (
+          <div className="space-y-5 pb-4">
+            {messages.map((message) =>
+              message.role === "user" ? (
+                <div className="flex justify-end" key={message.id}>
+                  <div className="max-w-[82%] rounded-2xl rounded-br-md bg-slate-900 px-4 py-3 text-sm leading-6 text-white shadow-sm sm:max-w-[75%]">
+                    <div className="whitespace-pre-wrap break-words">{message.content}</div>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex items-start gap-3" key={message.id}>
+                  <span
+                    aria-hidden="true"
+                    className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-full bg-cyan-50 text-xs font-bold text-cyan-800 ring-1 ring-cyan-200/80"
+                  >
+                    砺
+                  </span>
+                  <div className="min-w-0 max-w-[88%] flex-1 space-y-2.5 sm:max-w-[82%]">
+                    <div className="rounded-2xl rounded-tl-md border border-slate-200/90 bg-white px-4 py-3.5 text-sm leading-6 text-slate-800 shadow-sm">
+                      <div className="whitespace-pre-wrap break-words">{message.content}</div>
+                      {message.notice ? (
+                        <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                          {message.notice}
                         </p>
-                        {source.subtitle ? (
-                          <p className="mt-0.5 truncate text-[11px] text-slate-500">
-                            {source.subtitle}
-                          </p>
-                        ) : null}
-                      </>
-                    );
-                    if (!safe) {
-                      return (
-                        <div className="border border-slate-200 bg-slate-50 p-2.5" key={source.id}>
-                          {cardBody}
-                        </div>
-                      );
-                    }
-                    return source.external ? (
-                      <a
-                        className="block border border-slate-200 bg-slate-50/70 p-2.5 transition hover:border-cyan-600 hover:bg-white"
-                        href={source.href}
-                        key={source.id}
-                        rel="noopener noreferrer"
-                        target="_blank"
-                      >
-                        {cardBody}
-                      </a>
-                    ) : (
-                      <Link
-                        className="block border border-slate-200 bg-slate-50/70 p-2.5 transition hover:border-cyan-600 hover:bg-white"
-                        href={source.href}
-                        key={source.id}
-                      >
-                        {cardBody}
-                      </Link>
-                    );
-                  })}
+                      ) : null}
+                    </div>
+                    {message.sources && message.sources.length > 0 ? (
+                      <div className="flex flex-wrap gap-2">
+                        {message.sources.map((source, index) => {
+                          const safe = isSafeHref(source.href, source.external);
+                          const pill = (
+                            <>
+                              <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-600">
+                                {index + 1} · {kindLabels[source.kind]}
+                              </span>
+                              <span className="max-w-[14rem] truncate text-xs font-medium text-slate-800">
+                                {source.title}
+                              </span>
+                              <span className="text-[11px] text-slate-400">
+                                {source.external ? "↗" : "→"}
+                              </span>
+                            </>
+                          );
+                          const cls =
+                            "inline-flex items-center gap-2 rounded-xl border border-slate-200/90 bg-white px-2.5 py-1.5 shadow-sm transition hover:border-cyan-500/80";
+                          if (!safe) {
+                            return (
+                              <span className={cls} key={source.id}>
+                                {pill}
+                              </span>
+                            );
+                          }
+                          return source.external ? (
+                            <a
+                              className={cls}
+                              href={source.href}
+                              key={source.id}
+                              rel="noopener noreferrer"
+                              target="_blank"
+                            >
+                              {pill}
+                            </a>
+                          ) : (
+                            <Link className={cls} href={source.href} key={source.id}>
+                              {pill}
+                            </Link>
+                          );
+                        })}
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+              ),
+            )}
+
+            {sending ? (
+              <div className="flex items-start gap-3">
+                <span
+                  aria-hidden="true"
+                  className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-full bg-cyan-50 text-xs font-bold text-cyan-800 ring-1 ring-cyan-200/80"
+                >
+                  砺
+                </span>
+                <div className="rounded-2xl rounded-tl-md border border-slate-200/90 bg-white px-4 py-3 text-sm text-slate-500 shadow-sm">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="size-1.5 animate-pulse rounded-full bg-cyan-600" />
+                    <span className="size-1.5 animate-pulse rounded-full bg-cyan-600 [animation-delay:150ms]" />
+                    <span className="size-1.5 animate-pulse rounded-full bg-cyan-600 [animation-delay:300ms]" />
+                    <span className="ml-1.5 text-xs">正在检索知识库与设备台账…</span>
+                  </span>
                 </div>
               </div>
             ) : null}
-          </article>
-        ))}
 
-        {sending ? (
-          <div className="border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">
-            小砺正在检索设备台账与语雀知识库…
+            {error ? (
+              <div
+                className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+                role="alert"
+              >
+                {error}
+              </div>
+            ) : null}
+            <div ref={endRef} />
           </div>
-        ) : null}
-        {error ? (
-          <p className="border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">
-            {error}
-          </p>
-        ) : null}
-        <div ref={endRef} />
+        )}
       </section>
 
       <form
-        className="sticky bottom-0 border border-slate-300 bg-white p-3 shadow-sm"
+        className="mt-2 shrink-0 rounded-2xl border border-slate-200/90 bg-white p-3 shadow-sm transition focus-within:border-cyan-600 focus-within:ring-2 focus-within:ring-cyan-100"
         onSubmit={(event) => {
           event.preventDefault();
           void send();
@@ -333,7 +319,7 @@ export function AssistantConsole() {
       >
         <textarea
           aria-label="向小砺提问"
-          className="w-full resize-none bg-transparent text-sm text-slate-950 outline-none placeholder:text-slate-400"
+          className="max-h-36 w-full resize-none bg-transparent px-1 text-sm leading-6 text-slate-950 outline-none placeholder:text-slate-400"
           disabled={sending}
           onChange={(event) => setInput(event.target.value)}
           onKeyDown={(event) => {
@@ -342,20 +328,18 @@ export function AssistantConsole() {
               void send();
             }
           }}
-          placeholder="输入问题，例如：RealSense 相机放在哪？怎么标定？按 Enter 发送，Shift+Enter 换行"
-          rows={3}
+          placeholder="问小砺一个问题…（Enter 发送，Shift+Enter 换行）"
+          rows={2}
           value={input}
         />
-        <div className="mt-2 flex items-center justify-between border-t border-slate-100 pt-2">
-          <span className="text-xs text-slate-400">
-            仅限只读查询，不会修改设备状态或执行服务器命令
-          </span>
+        <div className="mt-2 flex items-center justify-between gap-2 pt-1">
+          <span className="px-1 text-xs text-slate-400">只读问答 · 不会修改台账数据</span>
           <button
-            className="bg-blue-950 px-4 py-2 text-sm font-semibold text-white transition hover:bg-cyan-800 disabled:cursor-not-allowed disabled:bg-slate-400"
+            className="inline-flex items-center justify-center rounded-xl bg-cyan-700 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-cyan-800 disabled:cursor-not-allowed disabled:bg-slate-300"
             disabled={sending || !input.trim()}
             type="submit"
           >
-            {sending ? "检索中…" : "发送"}
+            {sending ? "发送中…" : "发送"}
           </button>
         </div>
       </form>

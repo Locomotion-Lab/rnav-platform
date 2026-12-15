@@ -280,7 +280,7 @@ export function SiteContentConsole({ permissions, publicOrigin = "" }: Props) {
           {message}
         </p>
         <button
-          className="mt-6 bg-blue-950 px-4 py-2 text-sm font-bold text-white"
+          className="mt-6 rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-cyan-800"
           onClick={() => void loadSnapshot(selectedKey)}
           type="button"
         >
@@ -357,7 +357,7 @@ export function SiteContentConsole({ permissions, publicOrigin = "" }: Props) {
             {moduleGroups.map((group) => { const grouped = availableModules.filter((module) => group.keys.includes(module.key)); return grouped.length ? <div key={group.label}><p className="mb-1 px-2 text-[10px] font-bold uppercase tracking-[.16em] text-slate-400">{group.label}</p><div className="space-y-1">{grouped.map((module) => (
               <button
                 aria-selected={module.key === selectedModule.key}
-                className={`w-full rounded-lg px-3 py-2.5 text-left text-sm font-semibold transition ${module.key === selectedModule.key ? "bg-blue-950 text-white" : "text-slate-600 hover:bg-slate-100 hover:text-slate-950"}`}
+                className={`w-full rounded-xl px-3 py-2.5 text-left text-sm font-semibold transition ${module.key === selectedModule.key ? "bg-cyan-700 text-white shadow-sm" : "text-slate-600 hover:bg-slate-100 hover:text-slate-950"}`}
                 data-module-key={module.key}
                 key={module.key}
                 onClick={() => requestModuleSwitch(module.key)}
@@ -463,7 +463,7 @@ export function SiteContentConsole({ permissions, publicOrigin = "" }: Props) {
         {conflict ? (
           <div className="mt-3 flex flex-wrap gap-3">
             <button
-              className="bg-blue-950 px-4 py-2 text-sm font-bold text-white disabled:bg-slate-400"
+              className="rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-cyan-800 disabled:bg-slate-400"
               disabled={conflictRefreshing}
               onClick={() => void resolveConflict("reload")}
               type="button"

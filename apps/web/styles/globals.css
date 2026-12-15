@@ -10,6 +10,7 @@
   html {
     min-width: 320px;
     background: #f7f9fb;
+    scrollbar-gutter: stable;
   }
 
   body {
@@ -62,8 +63,13 @@
     color: var(--console-text);
   }
 
-  .console-root :where(button, a, input, textarea, select) { transition-duration: 150ms; transition-property: color, background-color, border-color, box-shadow, opacity, transform; }
+  .console-root :where(button, a, input, textarea, select) {
+    transition-duration: 160ms;
+    transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+    transition-property: color, background-color, border-color, box-shadow, opacity, transform;
+  }
   .console-root :where(button:not(:disabled)):active { transform: translateY(1px); }
+  .console-root :where(button) { border-radius: .5rem; }
   .console-root :where(input:not([type="checkbox"]):not([type="radio"]), select, textarea) { border-radius: .5rem; }
   .console-root :where(input[type="checkbox"], input[type="radio"]) { accent-color: var(--console-accent); }
   .console-root :where(.font-serif) { font-family: inherit; letter-spacing: -0.015em; }
@@ -72,7 +78,7 @@
   .console-root :where(th) { font-size: .6875rem; font-weight: 700; letter-spacing: .04em; }
   .console-root :where(tbody tr) { border-color: #f1f5f9; }
   .console-root :where(tbody tr:hover) { background: #f8fafc; }
-  .console-root :where(.shadow-lg, .shadow-xl, .shadow-2xl) { --tw-shadow-color: rgb(15 23 42 / .1); }
+  .console-root :where(.shadow-lg, .shadow-xl, .shadow-2xl) { --tw-shadow-color: rgb(15 23 42 / .08); }
 }
 
 @media (prefers-reduced-motion: reduce) {

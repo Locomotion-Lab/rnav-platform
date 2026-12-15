@@ -9,7 +9,7 @@ import { degreeLabels, memberRoleLabels, memberStatusLabels, publicProfileFieldG
 import { personIdentityFromChineseName } from "./memberIdentity";
 
 const field =
-  "w-full border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-cyan-700";
+  "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm outline-none focus:border-cyan-600 focus:ring-2 focus:ring-cyan-100";
 const labels: Record<string, string> = {
   name: "姓名",
   avatar: "头像",

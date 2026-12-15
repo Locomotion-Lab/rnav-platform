@@ -82,11 +82,11 @@ type Props = {
 };
 
 const field =
-  "w-full border border-slate-300 bg-white px-3 py-2 text-sm text-slate-950 outline-none transition focus:border-cyan-600 focus:ring-2 focus:ring-cyan-100";
+  "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-950 shadow-sm outline-none transition focus:border-cyan-600 focus:ring-2 focus:ring-cyan-100";
 const primary =
-  "bg-blue-950 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-cyan-800 active:translate-y-px disabled:cursor-not-allowed disabled:bg-slate-400";
+  "rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-cyan-800 active:translate-y-px disabled:cursor-not-allowed disabled:bg-slate-400";
 const secondary =
-  "border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 transition hover:border-cyan-600 hover:text-cyan-800 active:translate-y-px";
+  "rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 shadow-sm transition hover:border-cyan-600 hover:text-cyan-800 active:translate-y-px";
 const statusLabels: Record<LabAsset["displayState"], string> = {
   idle: "闲置",
   in_use: "使用中",
@@ -223,7 +223,7 @@ function AssetDrawer({
       }}
       ref={dialogRef}
     >
-      <div className="ml-auto flex h-dvh w-full max-w-xl flex-col border-l border-slate-200 bg-white shadow-[-16px_0_48px_rgba(15,23,42,0.16)]">
+      <div className="ml-auto flex h-dvh w-full max-w-xl flex-col rounded-l-2xl border-l border-slate-200 bg-white shadow-[-16px_0_48px_rgba(15,23,42,0.14)]">
         <header className="flex items-start justify-between gap-4 border-b border-slate-200 px-5 py-5 sm:px-7">
           <div className="min-w-0">
             <p className="font-mono text-xs font-semibold text-cyan-700">
@@ -241,7 +241,7 @@ function AssetDrawer({
           </div>
           <button
             aria-label="关闭设备详情"
-            className="grid size-10 shrink-0 place-items-center border border-slate-200 text-xl text-slate-500 transition hover:border-cyan-500 hover:text-cyan-800"
+            className="grid size-10 shrink-0 place-items-center rounded-lg border border-slate-200 text-xl text-slate-500 transition hover:border-cyan-500 hover:text-cyan-800"
             onClick={onClose}
             ref={closeButtonRef}
             type="button"
@@ -312,7 +312,7 @@ function AssetDrawer({
                     target="_blank" rel="noopener noreferrer">{label} ↗</a> : null)}
               </div>
               {canReturn ? (
-                <div className="mt-6 border border-emerald-200 bg-emerald-50/50 p-4">
+                <div className="mt-6 rounded-xl border border-emerald-200 bg-emerald-50/50 p-4">
                   <h3 className="font-semibold text-slate-900">归还设备</h3>
                   <p className="mt-1 text-xs text-slate-600">
                     归还后设备将恢复为闲置状态，并记录归还时间与存放位置。

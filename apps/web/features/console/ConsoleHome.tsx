@@ -10,9 +10,10 @@ const statusLabels: Record<string, string> = {
   approved: "已批准", closed: "已完成", rejected: "已驳回", cancelled: "已取消", pending: "待处理",
 };
 const businessDescriptions: Record<string, string> = {
-  site: "编辑官网内容、审核论文和发布展示",
+  site: "编辑官网内容、研究方向和发布展示",
   members: "管理成员资料、账号和权限",
-  "lab-assets": "查询设备台账和申请使用",
+  "lab-assets": "查询设备台账、借还与维修履历",
+  assistant: "只读检索语雀知识库、设备台账与成员资料",
 };
 const rowClass = "flex min-h-12 items-center justify-between gap-4 px-4 py-3 sm:px-5";
 const shortTime = new Intl.DateTimeFormat("zh-CN", {
@@ -29,7 +30,7 @@ function DashboardSection({ title, children }: { title: string; children: React.
   return (
     <section className="min-w-0">
       <h2 className="mb-3 text-base font-semibold text-slate-950">{title}</h2>
-      <div className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white">{children}</div>
+      <div className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-sm">{children}</div>
     </section>
   );
 }

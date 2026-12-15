@@ -1005,7 +1005,7 @@ export function LabAssetsConsole({
           <div className="mt-4 space-y-3">
             {snapshot.usageRequests.map((request) => (
               <article
-                className="border border-slate-200 bg-white p-4"
+                className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
                 key={request.id}
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">

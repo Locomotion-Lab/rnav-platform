@@ -91,8 +91,8 @@ export function ConsoleShell({ modules, user, children, publicHome = "/" }: {
       <a className="fixed left-3 top-3 z-[100] -translate-y-20 rounded-lg bg-slate-950 px-4 py-2 text-sm text-white focus:translate-y-0" href="#console-content">
         跳到主要内容
       </a>
-      <aside className="sticky top-0 hidden h-dvh flex-col border-r border-slate-200 bg-slate-50 lg:flex">
-        <div className="flex shrink-0 border-b border-slate-200"><ConsoleBrand /></div>
+      <aside className="sticky top-0 hidden h-dvh flex-col border-r border-slate-200/80 bg-white lg:flex">
+        <div className="flex shrink-0 border-b border-slate-100"><ConsoleBrand /></div>
         <ConsoleSidebarNav modules={modules} />
       </aside>
       <dialog
@@ -113,7 +113,7 @@ export function ConsoleShell({ modules, user, children, publicHome = "/" }: {
         </div>
       </dialog>
       <div className="min-w-0">
-        <header className="sticky top-0 z-40 flex min-h-16 items-center gap-2 border-b border-slate-200 bg-white px-3 sm:gap-4 sm:px-6 lg:px-8">
+        <header className="sticky top-0 z-40 flex min-h-16 items-center gap-2 border-b border-slate-200/80 bg-white/90 px-3 backdrop-blur-md sm:gap-4 sm:px-6 lg:px-8">
           <button aria-controls="console-drawer" aria-haspopup="dialog" aria-label="打开导航" className={`${iconButton} lg:hidden`} onClick={() => drawer.current?.showModal()} type="button">
             <ConsoleIcon className="size-5" name="menu" />
           </button>

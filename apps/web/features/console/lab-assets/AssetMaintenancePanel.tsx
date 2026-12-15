@@ -60,11 +60,11 @@ type Props = {
 };
 
 const field =
-  "w-full border border-slate-300 bg-white px-3 py-2 text-sm text-slate-950 outline-none transition focus:border-cyan-600 focus:ring-2 focus:ring-cyan-100";
+  "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-950 shadow-sm outline-none transition focus:border-cyan-600 focus:ring-2 focus:ring-cyan-100";
 const primary =
-  "bg-blue-950 px-3.5 py-2 text-sm font-semibold text-white transition hover:bg-cyan-800 disabled:cursor-not-allowed disabled:bg-slate-400";
+  "rounded-lg bg-cyan-700 px-3.5 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-cyan-800 disabled:cursor-not-allowed disabled:bg-slate-400";
 const secondary =
-  "border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 transition hover:border-cyan-600 hover:text-cyan-800 disabled:opacity-50";
+  "rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 shadow-sm transition hover:border-cyan-600 hover:text-cyan-800 disabled:opacity-50";
 
 function toLocalInput(iso: string | null) {
   if (!iso) return "";
@@ -175,7 +175,7 @@ export function AssetMaintenancePanel({
       </div>
 
       {writable && draft ? (
-        <div className="space-y-3 border border-cyan-200 bg-slate-50 p-4 text-sm">
+        <div className="space-y-3 rounded-xl border border-cyan-200 bg-slate-50/90 p-4 text-sm">
           <p className="font-semibold text-slate-900">
             {draft.id ? "编辑维修记录" : "登记维修记录"}
           </p>
@@ -351,14 +351,14 @@ export function AssetMaintenancePanel({
       ) : null}
 
       {!records.length ? (
-        <p className="border border-dashed border-slate-200 p-5 text-center text-sm text-slate-500">
+        <p className="rounded-xl border border-dashed border-slate-200 p-5 text-center text-sm text-slate-500">
           暂无维修履历记录
         </p>
       ) : (
         <div className="space-y-3">
           {records.map((record) => (
             <article
-              className="border border-slate-200 bg-white p-4 text-sm"
+              className="rounded-xl border border-slate-200 bg-white p-4 text-sm shadow-sm"
               key={record.id}
             >
               <div className="flex items-start justify-between gap-3">
