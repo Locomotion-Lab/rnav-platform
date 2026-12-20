@@ -31,11 +31,17 @@ export function relevantExcerpt(body: string, terms: string[], limit: number) {
   const text = body.replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/\r\n/g, "\n").trim();
   if (!terms.length) return cleanMarkup(text).slice(0, limit);
   const keys = [...new Set(terms.map(t => t.toLowerCase()).filter(t => t.length >= 2))];
+  // A model name often appears only in the introduction. Prefer the requested
+  // operation over that introductory mention when they occur far apart.
+  const weights = keys.map(key => ({
+    key,
+    weight: /^(安装|配置|启动|标定|驱动|报错|故障|排查|接线)$/.test(key) ? 16 : Math.min(12, key.length),
+  }));
   let best = 0, start = 0;
   const step = Math.max(1, Math.floor(limit / 2));
   for (let i = 0; i < text.length; i += step) {
     const part = text.slice(i, i + limit).toLowerCase();
-    const score = keys.reduce((n, key) => n + (part.includes(key) ? Math.min(12, key.length) : 0), 0);
+    const score = weights.reduce((n, { key, weight }) => n + (part.includes(key) ? weight : 0), 0);
     if (score > best) { best = score; start = i; }
   }
   if (start) {

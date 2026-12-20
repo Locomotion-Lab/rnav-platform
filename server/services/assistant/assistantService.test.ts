@@ -230,3 +230,9 @@ test("a new member research question does not retain an unrelated device", async
   const result = await client.planSearch!("谁在做视觉导航？", [{ role: "user", content: "D455" }], ["search_members", "search_assets"]);
   assert.deepEqual(result, { search_members: "视觉导航" });
 });
+
+test("a late troubleshooting section outranks an introduction containing only the model", async () => {
+  const { relevantExcerpt } = await import("./yuqueClient.js");
+  const body = "RealSense D455 相机简介\n" + "其他内容\n".repeat(900) + "## 标定\n```bash\ncalibrate\n```";
+  assert.match(relevantExcerpt(body, ["RealSense", "D455", "标定"], 1800), /标定\n```bash\ncalibrate/);
+});
