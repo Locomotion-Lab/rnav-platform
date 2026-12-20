@@ -37,7 +37,6 @@
     "api:check": "tsx scripts/ops/generate-openapi.ts --check"
   },
   "devDependencies": {
-    "csv-parse": "^6.2.1",
     "csv-stringify": "^6.8.1",
     "tsx": "^4.20.0",
     "typescript": "^5.8.3"
