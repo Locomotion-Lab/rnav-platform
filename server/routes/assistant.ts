@@ -146,6 +146,7 @@ export function createAssistantRouter(
       }
       const result = await assistant.chat({
         signal: controller.signal,
+        onStatus: stream ? (status) => { response.write(JSON.stringify({ status }) + "\n"); } : undefined,
         onToken: stream ? (token) => { response.write(JSON.stringify({ token }) + "\n"); } : undefined,
         message: body.message,
         history,

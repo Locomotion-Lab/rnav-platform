@@ -163,3 +163,70 @@ test("follow-ups reuse a model identifier without overriding a new model", async
   assert.equal(retrievalQuery("它放在哪？", history), "D455");
   assert.equal(retrievalQuery("这台 D435 呢？", history), "这台 D435 呢？");
 });
+
+test("tool planning rejects unlisted tools, invalid JSON and repeated calls", async () => {
+  const client = createDeepSeekClient({ apiKey: "fixture", fetchImpl: async (_, init) => {
+    const request = JSON.parse(String(init?.body));
+    assert.equal(request.tools.length, 1);
+    assert.equal(request.tools[0].function.name, "search_yuque");
+    assert.match(request.messages[1].content, /D455/);
+    return Response.json({ choices: [{ message: { tool_calls: [
+      { function: { name: "search_assets", arguments: '{"query":"D455"}' } },
+      { function: { name: "search_yuque", arguments: "invalid" } },
+      { function: { name: "search_yuque", arguments: '{"query":"D455"}' } },
+      { function: { name: "search_yuque", arguments: '{"query":"other"}' } },
+    ] } }] });
+  } });
+  assert.deepEqual(await client.planSearch!("它的教程？", [{ role: "user", content: "D455" }], ["search_yuque"]), { search_yuque: "D455" });
+});
+
+test("selected search retries bare model, extracts late code and falls back on planner failure", async () => {
+  const queries: string[] = [];
+  const statuses: string[] = [];
+  let assetReads = 0;
+  const yuque = createYuqueClient({
+    token: "fixture", apiBaseUrl: "https://example.org/api", webBaseUrl: "https://example.org",
+    fetchImpl: async url => {
+      const q = new URL(String(url)).searchParams.get("q");
+      if (q) {
+        queries.push(q);
+        return Response.json({ data: q === "D455" ? [{ id: 1, url: "/org/book/doc", title: "D455" }] : [] });
+      }
+      return Response.json({ data: { body: "背景资料\n".repeat(900) + "## 驱动安装\n```bash\nstart-camera\n```" } });
+    },
+  });
+  const service = createAssistantService({
+    assets: { async getSnapshot() { assetReads++; return { assets: [], platforms: [] }; } },
+    yuque,
+    llm: { ...createDeepSeekClient({ apiKey: "fixture" }),
+      async planSearch(message) {
+        if (message === "D455") throw new Error("timeout");
+        return { search_yuque: "D455 教程" };
+      },
+      async generateAnswer({ context }) { return context; },
+    },
+  });
+  const actor = { id: "fixture", displayName: "fixture", permissions: ["lab_assets.read"] };
+  const result = await service.chat({ message: "它的驱动安装步骤？", history: [], actor, onStatus: s => statuses.push(s) });
+  assert.deepEqual(queries, ["D455 教程", "D455"]);
+  assert.match(result.answer, /驱动安装\n```bash\nstart-camera/);
+  assert.equal(assetReads, 0);
+  assert.match(statuses.join(""), /正在检索语雀知识库/);
+  await service.chat({ message: "D455", history: [], actor });
+  assert.equal(assetReads, 1);
+  await service.chat({ message: "D455", history: [], actor: { ...actor, permissions: [] } });
+  assert.equal(assetReads, 1);
+});
+
+test("a new member research question does not retain an unrelated device", async () => {
+  const client = createDeepSeekClient({ apiKey: "fixture", fetchImpl: async (_, init) => {
+    const request = JSON.parse(String(init?.body));
+    assert.deepEqual(request.tools.map((t: { function: { name: string } }) => t.function.name), ["search_members"]);
+    assert.doesNotMatch(JSON.stringify(request.messages), /D455/);
+    return Response.json({ choices: [{ message: { tool_calls: [
+      { function: { name: "search_members", arguments: '{"query":"视觉导航"}' } },
+    ] } }] });
+  } });
+  const result = await client.planSearch!("谁在做视觉导航？", [{ role: "user", content: "D455" }], ["search_members", "search_assets"]);
+  assert.deepEqual(result, { search_members: "视觉导航" });
+});

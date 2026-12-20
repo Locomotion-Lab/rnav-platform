@@ -99,6 +99,7 @@ export function AssistantConsole() {
   const [error, setError] = useState("");
   const endRef = useRef<HTMLDivElement>(null);
   const controller = useRef<AbortController | null>(null);
+  const [stage, setStage] = useState("");
   const [draft, setDraft] = useState("");
   useEffect(() => () => controller.current?.abort(), []);
   const seqRef = useRef(0);
@@ -188,6 +189,7 @@ export function AssistantConsole() {
     };
     setMessages((prev) => [...prev, userMessage]);
     if (!text) setInput("");
+    setStage("正在准备回答…");
     setSending(true);
     const abort = new AbortController();
     controller.current = abort;
@@ -212,6 +214,7 @@ export function AssistantConsole() {
         for (const line of lines) {
           const event = JSON.parse(line);
           if (event.conflict) throw new Error("对话已更新或删除，请刷新后重试。");
+          if (event.status) setStage(event.status);
           if (event.token) {
             const token = event.token;
             setDraft((prev) => prev + token);
@@ -417,7 +420,7 @@ export function AssistantConsole() {
                     <span className="size-1.5 animate-pulse rounded-full bg-cyan-600" />
                     <span className="size-1.5 animate-pulse rounded-full bg-cyan-600 [animation-delay:150ms]" />
                     <span className="size-1.5 animate-pulse rounded-full bg-cyan-600 [animation-delay:300ms]" />
-                    <span className="ml-1.5 text-xs">正在检索知识库与设备台账…</span>
+                    <span className="ml-1.5 text-xs">{stage}</span>
                   </span>}
                 </div>
               </div>

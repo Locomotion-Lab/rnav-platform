@@ -27,6 +27,24 @@ function cleanMarkup(text: string) {
     .trim();
 }
 
+export function relevantExcerpt(body: string, terms: string[], limit: number) {
+  const text = body.replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/\r\n/g, "\n").trim();
+  if (!terms.length) return cleanMarkup(text).slice(0, limit);
+  const keys = [...new Set(terms.map(t => t.toLowerCase()).filter(t => t.length >= 2))];
+  let best = 0, start = 0;
+  const step = Math.max(1, Math.floor(limit / 2));
+  for (let i = 0; i < text.length; i += step) {
+    const part = text.slice(i, i + limit).toLowerCase();
+    const score = keys.reduce((n, key) => n + (part.includes(key) ? Math.min(12, key.length) : 0), 0);
+    if (score > best) { best = score; start = i; }
+  }
+  if (start) {
+    const previous = text.lastIndexOf("\n", start - 1) + 1;
+    if (start - previous < 100 && text.length - previous <= limit) start = previous;
+  }
+  return text.slice(start, start + limit).trim();
+}
+
 export function createYuqueClient(options: YuqueClientOptions) {
   const apiBase = options.apiBaseUrl.replace(/\/+$/, "");
   const webBase = options.webBaseUrl.replace(/\/+$/, "");
@@ -52,12 +70,12 @@ export function createYuqueClient(options: YuqueClientOptions) {
 
   return {
     isConfigured: () => Boolean(token),
-    async searchDocs(query: string, limit = 5): Promise<YuqueSearchHit[]> {
+    async searchDocs(query: string, limit = 5, signal?: AbortSignal): Promise<YuqueSearchHit[]> {
       const q = query.trim();
       if (!token || !q) return [];
       const response = await fetchFn(
         `${apiBase}/search?q=${encodeURIComponent(q)}&type=doc`,
-        { headers: headers(), signal: AbortSignal.timeout(timeoutMs) },
+        { headers: headers(), signal: AbortSignal.any([AbortSignal.timeout(timeoutMs), ...(signal ? [signal] : [])]) },
       );
       if (!response.ok) return [];
       const payload = (await response.json()) as { data?: Array<Record<string, unknown>> };
@@ -79,7 +97,7 @@ export function createYuqueClient(options: YuqueClientOptions) {
       }
       return hits;
     },
-    async getDocExcerpt(docPath: string, maxChars = 1_600): Promise<string> {
+    async getDocExcerpt(docPath: string, maxChars = 1_600, terms: string[] = [], signal?: AbortSignal): Promise<string> {
       if (!token || !docPath || isExcluded(docPath)) return "";
       const parts = docPath.replace(/^\/+/, "").split("/").filter(Boolean);
       if (parts.length < 3) return "";
@@ -87,12 +105,12 @@ export function createYuqueClient(options: YuqueClientOptions) {
       const slug = encodeURIComponent(parts[2]);
       const response = await fetchFn(
         `${apiBase}/repos/${namespace}/docs/${slug}`,
-        { headers: headers(), signal: AbortSignal.timeout(timeoutMs) },
+        { headers: headers(), signal: AbortSignal.any([AbortSignal.timeout(timeoutMs), ...(signal ? [signal] : [])]) },
       );
       if (!response.ok) return "";
       const payload = (await response.json()) as { data?: { body?: unknown } };
       const body = typeof payload.data?.body === "string" ? payload.data.body : "";
-      return cleanMarkup(body.replace(/!\[[^\]]*]\([^)]*\)/g, "")).slice(0, maxChars);
+      return relevantExcerpt(body, terms, maxChars);
     },
   };
 }
