@@ -236,3 +236,19 @@ test("a late troubleshooting section outranks an introduction containing only th
   const body = "RealSense D455 相机简介\n" + "其他内容\n".repeat(900) + "## 标定\n```bash\ncalibrate\n```";
   assert.match(relevantExcerpt(body, ["RealSense", "D455", "标定"], 1800), /标定\n```bash\ncalibrate/);
 });
+
+test("directions tool returns public descriptive fields without internal metadata", async () => {
+  const assistant = createAssistantService({
+    assets: { async getSnapshot() { throw new Error("unexpected"); } },
+    publicSite: { getTeam: async () => ({} as never), getDirections: async () => ({
+      directions: [{ title: { zh: "定位" }, capability: { zh: "视觉导航" }, internal: "private" }],
+    }) },
+    yuque: { isConfigured: () => false, searchDocs: async () => [], getDocExcerpt: async () => "" },
+    llm: createDeepSeekClient({}),
+  });
+  const result = await assistant.chat({ message: "课题组有哪些研究方向？", history: [],
+    actor: { id: "fixture", permissions: ["console.access"], displayName: "fixture" } });
+  assert.equal(result.sources[0].href, "/directions");
+  assert.match(result.answer, /视觉导航/);
+  assert.doesNotMatch(JSON.stringify(result), /private/);
+});

@@ -6,7 +6,7 @@ import type { YuqueClient } from "./yuqueClient.js";
 
 export type AssistantSource = {
   id: string;
-  kind: "equipment" | "platform" | "yuque" | "member";
+  kind: "equipment" | "platform" | "yuque" | "member" | "direction";
   title: string;
   subtitle: string;
   excerpt: string;
@@ -113,6 +113,7 @@ function buildRetrievalFallback(message: string, sources: AssistantSource[], rea
         platform: "实验平台",
         yuque: "语雀文档",
         member: "成员公开资料",
+        direction: "研究方向",
       }[source.kind];
       const summary = source.excerpt ? ` — ${source.excerpt.slice(0, 140)}` : "";
       return `[${index + 1}]（${kindLabel}）**${source.title}**${source.subtitle ? ` · ${source.subtitle}` : ""}${summary}`;
@@ -125,7 +126,7 @@ function buildRetrievalFallback(message: string, sources: AssistantSource[], rea
 
 export function createAssistantService(dependencies: {
   assets: Pick<LabAssetsService, "getSnapshot">;
-  publicSite?: Pick<PublicSiteService, "getTeam">;
+  publicSite?: Pick<PublicSiteService, "getTeam"> & Partial<Pick<PublicSiteService, "getDirections">>;
   yuque: YuqueClient;
   llm: LlmClient;
   pool?: Pick<Pool, "query">;
@@ -243,6 +244,22 @@ export function createAssistantService(dependencies: {
     }
   }
 
+  async function searchDirections(query: string): Promise<AssistantSource[]> {
+    if (!publicSite?.getDirections) return [];
+    const page = await publicSite.getDirections().catch(() => null);
+    if (!Array.isArray(page?.directions)) return [];
+    const terms = extractTerms(query);
+    const overview = /^(课题组|实验室)?(有哪些)?研究方向[？?]?$/.test(query);
+    return page.directions.map((item, index) => {
+      const title = item.title?.zh || item.title?.en || item.name?.zh || item.name?.en;
+      const excerpt = [item.description, item.capability, item.scenario].map(v => v?.zh || v?.en).filter(Boolean).join(" · ");
+      const score = overview ? 1 : scoreText(title + " " + excerpt, query, terms);
+      return { title, excerpt, score, index };
+    }).filter(row => row.title && row.score > 0).sort((a,b) => b.score - a.score).slice(0, 6)
+      .map(({ title, excerpt, index }) => ({ id: "direction:" + index, kind: "direction" as const,
+        title, subtitle: "研究方向", excerpt: excerpt.slice(0, 480), href: "/directions", external: false }));
+  }
+
   async function searchYuque(query: string, question: string, signal?: AbortSignal): Promise<AssistantSource[]> {
     if (!yuque.isConfigured()) return [];
     try {
@@ -310,6 +327,7 @@ export function createAssistantService(dependencies: {
       const allowed: SearchTool[] = [];
       if (yuque.isConfigured()) allowed.push("search_yuque");
       if (canReadAssets) allowed.push("search_assets");
+      if (publicSite?.getDirections) allowed.push("search_directions");
       if (publicSite) allowed.push("search_members");
       let plan: SearchPlan = {};
       if (llm.isConfigured() && llm.planSearch && allowed.length) {
@@ -317,13 +335,14 @@ export function createAssistantService(dependencies: {
         plan = await llm.planSearch(input.message, input.history, allowed, input.signal).catch(() => ({}));
       }
       input.signal?.throwIfAborted();
-      const labels = { search_yuque: "语雀知识库", search_assets: "设备与平台", search_members: "成员资料" };
+      const labels = { search_directions: "研究方向", search_yuque: "语雀知识库", search_assets: "设备与平台", search_members: "成员资料" };
       const selected = allowed.filter(name => plan[name]);
       const tools = selected.length ? selected : allowed;
       if (tools.length) input.onStatus?.("正在检索" + tools.map(name => labels[name]).join("、") + "…");
       const batches = await Promise.all(tools.map(name => {
         const q = plan[name] || query;
         if (name === "search_yuque") return searchYuque(q, input.message, input.signal);
+        if (name === "search_directions") return searchDirections(q);
         if (name === "search_assets") return searchEquipmentAndPlatforms(input.actor.id, q, extractTerms(q));
         return searchPublicMembers(q, extractTerms(q));
       }));

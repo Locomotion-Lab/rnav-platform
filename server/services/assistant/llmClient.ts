@@ -3,6 +3,7 @@ export type LlmMessage = { role: "user" | "assistant"; content: string };
 const descriptions = {
   search_yuque: "查询课题组知识库中的教程、配置、手册、报错与实验经验",
   search_assets: "查询设备或实验平台的型号、位置及基本资料",
+  search_directions: "查询课题组公开研究方向、技术能力、应用场景。概览查询用研究方向作为关键词",
   search_members: "查询团队成员的公开简介、姓名和研究兴趣",
 };
 export type SearchTool = keyof typeof descriptions;

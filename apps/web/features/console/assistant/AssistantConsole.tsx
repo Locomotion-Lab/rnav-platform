@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import Image from "next/image";
 import Link from "next/link";
 
 type SourceStatus = {
@@ -24,7 +25,7 @@ type Capabilities = {
 
 type AssistantSource = {
   id: string;
-  kind: "equipment" | "platform" | "yuque" | "member";
+  kind: "equipment" | "platform" | "yuque" | "member" | "direction";
   title: string;
   subtitle: string;
   excerpt: string;
@@ -44,7 +45,7 @@ type ChatMessage = {
 
 const QUICK_PROMPTS = [
   { title: "RealSense 相机怎么用？", desc: "查语雀教程、驱动与存放位置" },
-  { title: "课题组有哪些研究成员？", desc: "查看成员公开简介" },
+  { title: "课题组有哪些研究方向？", desc: "了解研究内容和应用场景" },
   { title: "课题组有哪些实验平台？", desc: "了解机器狗、无人机平台配置" },
   { title: "RUAV 搭建手册在哪里？", desc: "定位课题组知识库相关文档" },
 ];
@@ -54,7 +55,28 @@ const kindLabels: Record<AssistantSource["kind"], string> = {
   platform: "平台",
   yuque: "语雀",
   member: "成员",
+  direction: "研究方向",
 };
+
+function Avatar({ size }: { size: number }) {
+  return <Image src="/brand/xiaoli/avatar.webp" alt="" width={size} height={size} unoptimized className="shrink-0 self-start" />;
+}
+
+function CodeBlock({ children }: { children?: React.ReactNode }) {
+  const ref = useRef<HTMLPreElement>(null);
+  const [label, setLabel] = useState("复制代码");
+  return <div className="overflow-hidden rounded-lg bg-slate-900">
+    <div className="flex justify-end px-3 pt-2">
+      <button type="button" className="text-xs text-cyan-200" onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(ref.current?.textContent ?? "");
+          setLabel("已复制");
+        } catch { setLabel("请手动复制"); }
+      }}>{label}</button>
+    </div>
+    <pre ref={ref}>{children}</pre>
+  </div>;
+}
 
 function isSafeHref(href: string, external: boolean) {
   if (!href) return false;
@@ -261,12 +283,7 @@ export function AssistantConsole() {
     <div className="mx-auto flex h-[calc(100dvh-7.5rem)] min-h-[520px] max-w-4xl flex-col">
       <header className="flex shrink-0 items-center justify-between gap-4 pb-4">
         <div className="flex items-center gap-3">
-          <span
-            aria-hidden="true"
-            className="grid size-10 shrink-0 place-items-center rounded-2xl bg-cyan-700 text-sm font-bold text-white shadow-sm"
-          >
-            砺
-          </span>
+          <Avatar size={44} />
           <div>
             <h1 className="text-lg font-semibold tracking-tight text-slate-950">小砺智能体</h1>
             <div className="mt-0.5 flex items-center gap-2 text-xs text-slate-500">
@@ -295,13 +312,11 @@ export function AssistantConsole() {
 
       <section className="min-h-0 flex-1 overflow-y-auto px-1 py-4">
         {!messages.length ? (
-          <div className="mx-auto flex h-full max-w-2xl flex-col items-center justify-center text-center">
-            <div className="grid size-14 place-items-center rounded-3xl bg-cyan-50 text-xl font-bold text-cyan-800 ring-1 ring-cyan-100">
-              砺
-            </div>
-            <h2 className="mt-4 text-xl font-semibold text-slate-950">有什么可以帮到你？</h2>
+          <div className="mx-auto flex min-h-full max-w-2xl flex-col items-center justify-center text-center">
+            <Image src="/brand/xiaoli/welcome.webp" alt="挥手的小砺" width={112} height={112} unoptimized className="size-24 shrink-0 sm:size-28" />
+            <h2 className="mt-4 text-xl font-semibold text-slate-950">你好，我是小砺</h2>
             <p className="mt-1.5 text-sm text-slate-500">
-              我可以帮你查设备位置、语雀教程、实验平台和成员公开资料，所有回答都会附原始链接。
+              可以问我设备放在哪、教程怎么找，或了解课题组的研究方向和成员。
             </p>
             <div className="mt-7 grid w-full gap-3 text-left sm:grid-cols-2">
               {QUICK_PROMPTS.map((item) => (
@@ -329,17 +344,13 @@ export function AssistantConsole() {
                 </div>
               ) : (
                 <div className="flex items-start gap-3" key={message.id}>
-                  <span
-                    aria-hidden="true"
-                    className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-full bg-cyan-50 text-xs font-bold text-cyan-800 ring-1 ring-cyan-200/80"
-                  >
-                    砺
-                  </span>
+                  <Avatar size={32} />
                   <div className="min-w-0 max-w-[88%] flex-1 space-y-2.5 sm:max-w-[82%]">
                     <div className="rounded-2xl rounded-tl-md border border-slate-200/90 bg-white px-4 py-3.5 text-sm leading-6 text-slate-800 shadow-sm">
                       <div className="space-y-2 overflow-x-auto break-words [&_pre]:overflow-auto [&_pre]:rounded-lg [&_pre]:bg-slate-900 [&_pre]:p-3 [&_pre]:text-slate-100 [&_ul]:list-disc [&_ol]:list-decimal [&_ul]:pl-5 [&_ol]:pl-5 [&_td]:border [&_th]:border [&_td]:p-2 [&_th]:p-2 [&_h2]:font-bold [&_h3]:font-bold">
                         <Markdown skipHtml remarkPlugins={[remarkGfm]} components={{
                           img: () => null,
+                          pre: CodeBlock,
                           a: ({ href, children }) => {
                             const source = message.sources?.find((item) => item.href === href);
                             return source && isSafeHref(source.href, source.external)
@@ -409,12 +420,7 @@ export function AssistantConsole() {
 
             {sending ? (
               <div className="flex items-start gap-3">
-                <span
-                  aria-hidden="true"
-                  className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-full bg-cyan-50 text-xs font-bold text-cyan-800 ring-1 ring-cyan-200/80"
-                >
-                  砺
-                </span>
+                <Avatar size={32} />
                 <div className="rounded-2xl rounded-tl-md border border-slate-200/90 bg-white px-4 py-3 text-sm text-slate-500 shadow-sm">
                   {draft ? <div className="whitespace-pre-wrap break-words text-slate-800">{draft}</div> : <span className="inline-flex items-center gap-1.5">
                     <span className="size-1.5 animate-pulse rounded-full bg-cyan-600" />
