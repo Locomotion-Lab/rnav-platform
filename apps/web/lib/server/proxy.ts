@@ -38,7 +38,9 @@ export async function proxyInternalApi(
       headers,
       body: readMethods.has(request.method.toUpperCase()) ? undefined : await proxyBody(request),
       cache: "no-store", redirect:"error",
-      signal: AbortSignal.timeout(Math.max(100,Math.min(15000,Number(process.env.RNAV_API_TIMEOUT_MS)||15000))),
+      signal: upstreamPath === "/api/assistant/chat" && headers.get("accept") === "application/x-ndjson"
+        ? AbortSignal.any([request.signal, AbortSignal.timeout(50_000)])
+        : AbortSignal.timeout(Math.max(100,Math.min(15000,Number(process.env.RNAV_API_TIMEOUT_MS)||15000))),
     });
     return proxyResponse(upstream,request.method);
   } catch(error) {

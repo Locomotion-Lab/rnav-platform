@@ -103,13 +103,24 @@ export function createAssistantRouter(
     try {
       const body = assistantChatRequestSchema.parse(request.body);
       const user = request.authUser!;
+      const stream = request.get("accept") === "application/x-ndjson";
+      const controller = new AbortController();
+      response.on("close", () => controller.abort());
+      if (stream) {
+        response.set({ "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store, no-transform", "X-Accel-Buffering": "no" });
+        response.flushHeaders();
+      }
       const result = await assistant.chat({
+        signal: controller.signal,
+        onToken: stream ? (token) => { response.write(JSON.stringify({ token }) + "\n"); } : undefined,
         message: body.message,
         history: body.history,
         actor: { id: user.id, displayName: user.displayName, permissions: user.permissions },
       });
-      response.set("Cache-Control", "no-store").json(result);
+      if (stream) response.end(JSON.stringify({ result }) + "\n");
+      else response.set("Cache-Control", "no-store").json(result);
     } catch (error) {
+      if (response.headersSent) { response.end(); return; }
       if (error instanceof ZodError) {
         response.status(400).json({ error: "Validation failed", issues: error.issues });
         return;

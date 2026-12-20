@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Markdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import Link from "next/link";
 
 type SourceStatus = {
@@ -42,7 +44,7 @@ type ChatMessage = {
 
 const QUICK_PROMPTS = [
   { title: "RealSense 相机怎么用？", desc: "查语雀教程、驱动与存放位置" },
-  { title: "现在有哪些闲置设备？", desc: "查看台账中可直接申请的设备" },
+  { title: "课题组有哪些研究成员？", desc: "查看成员公开简介" },
   { title: "课题组有哪些实验平台？", desc: "了解机器狗、无人机平台配置" },
   { title: "RUAV 搭建手册在哪里？", desc: "定位课题组知识库相关文档" },
 ];
@@ -67,6 +69,9 @@ export function AssistantConsole() {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const endRef = useRef<HTMLDivElement>(null);
+  const controller = useRef<AbortController | null>(null);
+  const [draft, setDraft] = useState("");
+  useEffect(() => () => controller.current?.abort(), []);
   const seqRef = useRef(0);
 
   useEffect(() => {
@@ -82,6 +87,10 @@ export function AssistantConsole() {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, sending]);
 
+  useEffect(() => {
+    if (draft) endRef.current?.scrollIntoView({ block: "nearest" });
+  }, [draft]);
+
   async function send(text?: string) {
     const query = (text ?? input).trim();
     if (!query || sending) return;
@@ -94,45 +103,62 @@ export function AssistantConsole() {
     };
     const history = messages.slice(-6).map((item) => ({
       role: item.role,
-      content: item.content,
+      content: item.content.slice(0, 4000),
     }));
     setMessages((prev) => [...prev, userMessage]);
     if (!text) setInput("");
     setSending(true);
+    const abort = new AbortController();
+    controller.current = abort;
 
     try {
       const response = await fetch("/api/assistant/chat", {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        signal: abort.signal,
+        headers: { accept: "application/x-ndjson", "content-type": "application/json" },
         body: JSON.stringify({ message: query, history }),
       });
-      const payload = (await response.json().catch(() => ({}))) as {
-        answer?: string;
-        mode?: "deepseek" | "retrieval-only";
-        model?: string;
-        notice?: string;
-        sources?: AssistantSource[];
-        error?: string;
-      };
-      if (!response.ok || typeof payload.answer !== "string") {
-        throw new Error(payload.error || `请求失败（${response.status}）`);
+      if (!response.ok || !response.body) throw new Error(`请求失败（${response.status}）`);
+      const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+      let pending = "";
+      let payload: (Partial<ChatMessage> & { answer: string }) | undefined;
+      while (!payload) {
+        const chunk = await reader.read();
+        if (chunk.done) throw new Error("回答中断，请重试。");
+        const lines = (pending + chunk.value).split("\n");
+        pending = lines.pop()!;
+        for (const line of lines) {
+          const event = JSON.parse(line);
+          if (event.token) {
+            const token = event.token;
+            setDraft((prev) => prev + token);
+          }
+          if (event.result) payload = event.result;
+        }
       }
+      const result = payload;
       seqRef.current += 1;
       setMessages((prev) => [
         ...prev,
         {
           id: `assistant-${seqRef.current}`,
           role: "assistant",
-          content: payload.answer!,
-          mode: payload.mode,
-          model: payload.model,
-          notice: payload.notice,
-          sources: Array.isArray(payload.sources) ? payload.sources : [],
+          content: result.answer!,
+          mode: result.mode,
+          model: result.model,
+          notice: result.notice,
+          sources: Array.isArray(result.sources) ? result.sources : [],
         },
       ]);
     } catch (cause) {
+      if (abort.signal.aborted) {
+        setMessages((prev) => prev.filter((item) => item.id !== userMessage.id));
+        setInput(query);
+        return;
+      }
       setError(cause instanceof Error ? cause.message : "小砺暂时无法响应，请稍后重试。");
     } finally {
+      setDraft("");
       setSending(false);
     }
   }
@@ -222,7 +248,21 @@ export function AssistantConsole() {
                   </span>
                   <div className="min-w-0 max-w-[88%] flex-1 space-y-2.5 sm:max-w-[82%]">
                     <div className="rounded-2xl rounded-tl-md border border-slate-200/90 bg-white px-4 py-3.5 text-sm leading-6 text-slate-800 shadow-sm">
-                      <div className="whitespace-pre-wrap break-words">{message.content}</div>
+                      <div className="space-y-2 overflow-x-auto break-words [&_pre]:overflow-auto [&_pre]:rounded-lg [&_pre]:bg-slate-900 [&_pre]:p-3 [&_pre]:text-slate-100 [&_ul]:list-disc [&_ol]:list-decimal [&_ul]:pl-5 [&_ol]:pl-5 [&_td]:border [&_th]:border [&_td]:p-2 [&_th]:p-2 [&_h2]:font-bold [&_h3]:font-bold">
+                        <Markdown skipHtml remarkPlugins={[remarkGfm]} components={{
+                          img: () => null,
+                          a: ({ href, children }) => {
+                            const source = message.sources?.find((item) => item.href === href);
+                            return source && isSafeHref(source.href, source.external)
+                              ? <a className="font-medium text-cyan-700 underline" href={source.href} target="_blank" rel="noopener noreferrer">{children}</a>
+                              : <>{children}</>;
+                          },
+                        }}>{message.content.replace(/(`{3}[\s\S]*?`{3}|`[^`]*`)|\[(\d+)\](?!\()/g, (match, code, n) => {
+                          const source = message.sources?.[Number(n) - 1];
+                          return !code && source && isSafeHref(source.href, source.external)
+                            ? `[【${n}】](<${source.href}>)` : match;
+                        })}</Markdown>
+                      </div>
                       {message.notice ? (
                         <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
                           {message.notice}
@@ -287,12 +327,12 @@ export function AssistantConsole() {
                   砺
                 </span>
                 <div className="rounded-2xl rounded-tl-md border border-slate-200/90 bg-white px-4 py-3 text-sm text-slate-500 shadow-sm">
-                  <span className="inline-flex items-center gap-1.5">
+                  {draft ? <div className="whitespace-pre-wrap break-words text-slate-800">{draft}</div> : <span className="inline-flex items-center gap-1.5">
                     <span className="size-1.5 animate-pulse rounded-full bg-cyan-600" />
                     <span className="size-1.5 animate-pulse rounded-full bg-cyan-600 [animation-delay:150ms]" />
                     <span className="size-1.5 animate-pulse rounded-full bg-cyan-600 [animation-delay:300ms]" />
                     <span className="ml-1.5 text-xs">正在检索知识库与设备台账…</span>
-                  </span>
+                  </span>}
                 </div>
               </div>
             ) : null}
@@ -323,24 +363,25 @@ export function AssistantConsole() {
           disabled={sending}
           onChange={(event) => setInput(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.shiftKey) {
+            if (!event.nativeEvent.isComposing && event.key === "Enter" && !event.shiftKey) {
               event.preventDefault();
               void send();
             }
           }}
           placeholder="问小砺一个问题…（Enter 发送，Shift+Enter 换行）"
+          maxLength={2000}
           rows={2}
           value={input}
         />
         <div className="mt-2 flex items-center justify-between gap-2 pt-1">
           <span className="px-1 text-xs text-slate-400">只读问答 · 不会修改台账数据</span>
-          <button
+          {sending ? <button type="button" className="rounded-xl border px-4 py-2 text-sm" onClick={() => controller.current?.abort()}>停止生成</button> : <button
             className="inline-flex items-center justify-center rounded-xl bg-cyan-700 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-cyan-800 disabled:cursor-not-allowed disabled:bg-slate-300"
             disabled={sending || !input.trim()}
             type="submit"
           >
-            {sending ? "发送中…" : "发送"}
-          </button>
+            发送
+          </button>}
         </div>
       </form>
     </div>

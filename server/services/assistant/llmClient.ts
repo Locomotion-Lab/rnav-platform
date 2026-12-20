@@ -9,6 +9,8 @@ export type LlmClient = {
     history: LlmMessage[];
     message: string;
     context: string;
+    signal?: AbortSignal;
+    onToken?: (text: string) => void;
   }) => Promise<string>;
 };
 
@@ -49,11 +51,37 @@ export function createDeepSeekClient(options: DeepSeekClientOptions): LlmClient 
           messages,
           temperature: 0.2,
           max_tokens: 1500,
+          stream: Boolean(input.onToken),
         }),
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: AbortSignal.any([AbortSignal.timeout(timeoutMs), ...(input.signal ? [input.signal] : [])]),
       });
       if (!response.ok) {
         throw new Error(`DeepSeek chat completions failed (${response.status})`);
+      }
+      if (input.onToken && response.body) {
+        let pending = "";
+        let answer = "";
+        const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+        try {
+          while (true) {
+            const chunk = await reader.read();
+            if (chunk.done) throw new Error("Incomplete model stream");
+            const lines = (pending + chunk.value).split("\n");
+            pending = lines.pop()!;
+            for (const line of lines) {
+              if (!line.startsWith("data:")) continue;
+              const data = line.slice(5).trim();
+              if (data === "[DONE]" && answer.trim()) return answer;
+              const token = JSON.parse(data).choices?.[0]?.delta?.content;
+              if (typeof token === "string" && token) {
+                answer += token;
+                input.onToken(token);
+              }
+            }
+          }
+        } finally {
+          await reader.cancel().catch(() => {});
+        }
       }
       const payload = (await response.json()) as {
         choices?: Array<{ message?: { content?: string } }>;

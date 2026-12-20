@@ -33,6 +33,17 @@ const STOP_WORDS = new Set([
   "帮我", "查询", "查找", "告诉", "一下", "我们", "课题组", "实验室", "有没有", "是否", "使用",
 ]);
 
+export function retrievalQuery(message: string, history: LlmMessage[]) {
+  if (!/^(它|这个|这台|该设备|那台|那它|该平台|这款|其中|放在哪|在哪里|怎么用|有教程)/.test(message)
+      || /[a-z0-9]{2}/i.test(message)) return message;
+  for (const item of history.slice(-6).reverse()) {
+    if (item.role !== "user") continue;
+    const names = item.content.match(/[a-z0-9][a-z0-9._-]{1,}/gi);
+    if (names) return names.join(" ").slice(0, 150);
+  }
+  return message;
+}
+
 function extractTerms(query: string): string[] {
   const normalized = query.toLowerCase().trim();
   const rawTokens = normalized.split(/[\s,，。？！?!、;；:：()（）[\]【】/\\]+/).filter(Boolean);
@@ -283,18 +294,22 @@ export function createAssistantService(dependencies: {
       message: string;
       history: LlmMessage[];
       actor: AssistantChatActor;
+      signal?: AbortSignal;
+      onToken?: (text: string) => void;
     }): Promise<AssistantChatResult> {
-      const terms = extractTerms(input.message);
+      const query = retrievalQuery(input.message, input.history);
+      const terms = extractTerms(query);
       const canReadAssets = input.actor.permissions.some(
         (permission) => permission === "lab_assets.read" || permission === "lab_assets.write",
       );
 
       const [equipmentSources, yuqueSources, memberSources] = await Promise.all([
-        canReadAssets ? searchEquipmentAndPlatforms(input.actor.id, input.message, terms) : Promise.resolve([]),
-        searchYuque(input.message),
-        searchPublicMembers(input.message, terms),
+        canReadAssets ? searchEquipmentAndPlatforms(input.actor.id, query, terms) : Promise.resolve([]),
+        searchYuque(query),
+        searchPublicMembers(query, terms),
       ]);
 
+      input.signal?.throwIfAborted();
       const sources = [...yuqueSources, ...equipmentSources, ...memberSources].slice(0, 8);
       const context = sources.length
         ? `【检索来源】\n${sources.map((source, index) => `[${index + 1}] (${source.kind}) ${source.title} | ${source.subtitle} | 链接: ${source.href}\n内容: ${source.excerpt || "无摘要"}`).join("\n\n")}`
@@ -307,6 +322,8 @@ export function createAssistantService(dependencies: {
       if (llm.isConfigured()) {
         try {
           answer = await llm.generateAnswer({
+            signal: input.signal,
+            onToken: input.onToken,
             systemPrompt: SYSTEM_PROMPT,
             history: input.history,
             message: input.message,
@@ -314,6 +331,7 @@ export function createAssistantService(dependencies: {
           });
           mode = "deepseek";
         } catch {
+          input.signal?.throwIfAborted();
           answer = buildRetrievalFallback(
             input.message,
             sources,

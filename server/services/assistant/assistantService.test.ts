@@ -138,3 +138,28 @@ test("assistant service combines authorized sources, cites links, and falls back
   assert.equal(alumniResult.sources.some((s) => s.kind === "equipment"), false);
   assert.equal(alumniResult.sources.some((s) => s.kind === "yuque"), true);
 });
+
+test("streamed answers preserve split UTF-8 and reject incomplete responses", async () => {
+  const tokens: string[] = [];
+  const input = { systemPrompt: "", history: [], message: "test", context: "", onToken: (s: string) => tokens.push(s) };
+  const client = (suffix: string) => createDeepSeekClient({
+    apiKey: "fixture",
+    fetchImpl: async () => new Response(new ReadableStream({
+      start(controller) {
+        const bytes = new TextEncoder().encode('data: {"choices":[{"delta":{"content":"小砺"}}]}\r\n\r\n' + suffix);
+        for (const byte of bytes) controller.enqueue(Uint8Array.of(byte));
+        controller.close();
+      },
+    })),
+  });
+  assert.equal(await client("data: [DONE]\n\n").generateAnswer(input), "小砺");
+  assert.deepEqual(tokens, ["小砺"]);
+  await assert.rejects(client("").generateAnswer(input), /Incomplete/);
+});
+
+test("follow-ups reuse a model identifier without overriding a new model", async () => {
+  const { retrievalQuery } = await import("./assistantService.js");
+  const history = [{ role: "user" as const, content: "D455 的教程" }];
+  assert.equal(retrievalQuery("它放在哪？", history), "D455");
+  assert.equal(retrievalQuery("这台 D435 呢？", history), "这台 D435 呢？");
+});
