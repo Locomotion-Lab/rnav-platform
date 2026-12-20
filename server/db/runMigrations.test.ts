@@ -130,6 +130,7 @@ test("getMigrationFiles returns SQL migrations in lexical order", async () => {
       "048_media_lifecycle.sql",
       "049_asset_guides.sql",
       "050_asset_lifecycle_closure.sql",
+      "051_assistant_conversations.sql",
     ],
   );
 });

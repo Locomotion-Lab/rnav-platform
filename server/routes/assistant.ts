@@ -1,3 +1,5 @@
+import type { Pool } from "pg";
+import { conversations } from "../services/assistant/conversations.js";
 import { Router, type RequestHandler } from "express";
 import { z, ZodError } from "zod";
 import { requireLogin } from "../middleware/auth.js";
@@ -33,6 +35,7 @@ export const assistantCapabilitiesSchema = z.object({
 
 export const assistantChatRequestSchema = z.object({
   message: z.string().trim().min(1, "请输入问题").max(2_000),
+  conversation: z.object({ id: z.string().uuid(), revision: z.number().int().positive() }).strict().nullable().optional(),
   history: z.array(z.object({
     role: z.enum(["user", "assistant"]),
     content: z.string().trim().min(1).max(4_000),
@@ -45,6 +48,7 @@ const yuqueSearchQuerySchema = z.object({
 }).strict();
 
 type RouterOptions = {
+  pool?: Pool;
   assistant?: AssistantService;
   trustProxy?: boolean;
 };
@@ -99,10 +103,40 @@ export function createAssistantRouter(
     }
   });
 
+  const pool = options.pool;
+  if (pool) {
+    router.get("/api/assistant/conversations", async (req, res) => {
+      res.set("Cache-Control", "no-store").json(await conversations(pool, req.authUser!).list());
+    });
+    router.get("/api/assistant/conversations/:id", async (req, res) => {
+      const id = z.string().uuid().safeParse(req.params.id);
+      const turns = id.success ? await conversations(pool, req.authUser!).read(id.data) : [];
+      res.set("Cache-Control", "no-store").status(turns.length ? 200 : 404).json(turns);
+    });
+    router.patch("/api/assistant/conversations/:id", sameOrigin, async (req, res) => {
+      const args = z.object({ id: z.string().uuid(), title: z.string().trim().min(1).max(80) })
+        .safeParse({ id: req.params.id, title: req.body?.title });
+      if (!args.success) return void res.sendStatus(400);
+      res.sendStatus(await conversations(pool, req.authUser!).rename(args.data.id, args.data.title) ? 204 : 404);
+    });
+    router.delete("/api/assistant/conversations/:id", sameOrigin, async (req, res) => {
+      const id = z.string().uuid().safeParse(req.params.id);
+      res.sendStatus(id.success && await conversations(pool, req.authUser!).remove(id.data) ? 204 : 404);
+    });
+  }
+
   router.post("/api/assistant/chat", sameOrigin, async (request, response, next) => {
     try {
       const body = assistantChatRequestSchema.parse(request.body);
       const user = request.authUser!;
+      const store = pool && body.conversation !== undefined ? conversations(pool, user) : null;
+      if (body.conversation !== undefined && !store) return void response.sendStatus(503);
+      const turns = store && body.conversation ? await store.read(body.conversation.id, true) : [];
+      if (body.conversation && turns[0]?.revision !== body.conversation.revision) return void response.sendStatus(409);
+      const history = store ? turns.flatMap(t => [
+        { role: "user" as const, content: t.question },
+        { role: "assistant" as const, content: t.answer.answer.slice(0, 4000) },
+      ]) : body.history;
       const stream = request.get("accept") === "application/x-ndjson";
       const controller = new AbortController();
       response.on("close", () => controller.abort());
@@ -114,11 +148,18 @@ export function createAssistantRouter(
         signal: controller.signal,
         onToken: stream ? (token) => { response.write(JSON.stringify({ token }) + "\n"); } : undefined,
         message: body.message,
-        history: body.history,
+        history,
         actor: { id: user.id, displayName: user.displayName, permissions: user.permissions },
       });
-      if (stream) response.end(JSON.stringify({ result }) + "\n");
-      else response.set("Cache-Control", "no-store").json(result);
+      controller.signal.throwIfAborted();
+      const conversation = await store?.save(body.message, result, body.conversation ?? undefined);
+      if (store && !conversation) {
+        if (stream) response.end(JSON.stringify({ conflict: true }) + "\n");
+        else response.sendStatus(409);
+        return;
+      }
+      if (stream) response.end(JSON.stringify({ result: { ...result, conversation } }) + "\n");
+      else response.set("Cache-Control", "no-store").json({ ...result, conversation });
     } catch (error) {
       if (response.headersSent) { response.end(); return; }
       if (error instanceof ZodError) {

@@ -64,7 +64,7 @@ const app = createApp({
   health: { database: async () => { await pool.query("SELECT 1"); return true; } },
   routers: [
     createContractRouter(),
-    createAssistantRouter(authMiddleware, labAssets, { assistant: assistantService, trustProxy: true }),
+    createAssistantRouter(authMiddleware, labAssets, { pool, assistant: assistantService, trustProxy: true }),
     createPublicationsRouter({authMiddleware,service:createPublisherService(pool,createStorage(env),{root:env.publicationRoot,signingKey:env.publicationSigningKey})}),
     createAuthRouter({ repository: authRepository, authMiddleware, cookieSecure: env.cookieSecure, accountService: createAccountService(pool), trustProxy: true }),
     createProfileRouter({ authMiddleware, service: profileService, trustProxy: true }),
